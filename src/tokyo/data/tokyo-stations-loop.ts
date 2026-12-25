@@ -1,0 +1,36 @@
+import type { Station } from '../types.ts';
+import { st } from './tokyo-station.ts';
+
+/** Jalur lingkar, searah urutan stops. */
+export const LOOP_STATIONS: readonly Station[] = [
+  st('tokyo', 'Tokyo', '東京', 35.6812, 139.7671, 1, 'Gerbang bata merah kota, hub kereta cepat ke seluruh Jepang.', 'stasiun-bata'),
+  st('yurakucho', 'Yurakucho', '有楽町', 35.675, 139.7633, 0.7, 'Kedai sate di bawah rel, tetangga dekat butik Ginza.'),
+  st('shimbashi', 'Shimbashi', '新橋', 35.6663, 139.7583, 0.85, 'Kawasan pekerja kantoran dan izakaya murah sepulang kerja.'),
+  st('hamamatsucho', 'Hamamatsucho', '浜松町', 35.6553, 139.7571, 0.6, 'Pintu ke monorel bandara, dikelilingi gedung kantor.'),
+  st('tamachi', 'Tamachi', '田町', 35.6457, 139.7476, 0.6, 'Kampus dan kantor di tepi kanal dekat teluk.'),
+  st('takanawa-gateway', 'Takanawa-Gateway', '高輪ゲートウェイ', 35.6355, 139.7407, 0.35, 'Stasiun baru beratap kayu dan kertas lipat karya Kengo Kuma.'),
+  st('shinagawa', 'Shinagawa', '品川', 35.6285, 139.7388, 0.95, 'Simpul selatan, pemberhentian shinkansen dan menara kantor.'),
+  st('osaki', 'Osaki', '大崎', 35.6197, 139.7286, 0.55, 'Bekas kawasan pabrik yang kini penuh menara perkantoran.'),
+  st('gotanda', 'Gotanda', '五反田', 35.6262, 139.7236, 0.65, 'Distrik kantor rintisan dan tempat makan di tepi Sungai Meguro.'),
+  st('meguro', 'Meguro', '目黒', 35.6339, 139.7157, 0.65, 'Permukiman tenang yang berkelas, jalan turun ke Sungai Meguro.'),
+  st('ebisu', 'Ebisu', '恵比寿', 35.6467, 139.7101, 0.7, 'Bekas pabrik bir yang jadi kawasan kuliner gaya.'),
+  st('shibuya', 'Shibuya', '渋谷', 35.658, 139.7016, 1, 'Persimpangan paling ramai, layar raksasa, anak muda.', 'simpang-besar'),
+  st('harajuku', 'Harajuku', '原宿', 35.6702, 139.7027, 0.8, 'Mode jalanan Takeshita di sebelah hutan Kuil Meiji.'),
+  st('yoyogi', 'Yoyogi', '代々木', 35.6831, 139.702, 0.45, 'Sekolah bimbel dan jalan kecil di selatan Shinjuku.'),
+  st('shinjuku', 'Shinjuku', '新宿', 35.6896, 139.7006, 1, 'Stasiun tersibuk di dunia, labirin pintu keluar.'),
+  st('shin-okubo', 'Shin-Okubo', '新大久保', 35.7012, 139.7001, 0.6, 'Koreatown Tokyo, aroma hotteok dan toko idola.'),
+  st('takadanobaba', 'Takadanobaba', '高田馬場', 35.7126, 139.7038, 0.75, 'Kota mahasiswa Waseda, ramen murah di tiap sudut.'),
+  st('mejiro', 'Mejiro', '目白', 35.7212, 139.7066, 0.35, 'Lingkungan sekolah yang rindang dan kalem.'),
+  st('ikebukuro', 'Ikebukuro', '池袋', 35.7295, 139.7109, 0.95, 'Pusat belanja utara, surga anime di Sunshine City.'),
+  st('otsuka', 'Otsuka', '大塚', 35.7318, 139.7286, 0.35, 'Lingkungan lawas yang masih dilewati trem.'),
+  st('sugamo', 'Sugamo', '巣鴨', 35.7334, 139.7393, 0.4, 'Jalan belanja Jizo, favorit para lansia.'),
+  st('komagome', 'Komagome', '駒込', 35.7365, 139.747, 0.35, 'Dekat taman Rikugien dengan pohon sakura menjuntai.'),
+  st('tabata', 'Tabata', '田端', 35.7381, 139.7608, 0.3, 'Kawasan sunyi di atas tebing, dulu kampung sastrawan.'),
+  st('nishi-nippori', 'Nishi-Nippori', '西日暮里', 35.732, 139.7668, 0.5, 'Titik transit padat di kaki bukit kuil.'),
+  st('nippori', 'Nippori', '日暮里', 35.7278, 139.771, 0.55, 'Kota kain dan jalan lawas Yanaka Ginza.'),
+  st('uguisudani', 'Uguisudani', '鶯谷', 35.7214, 139.7779, 0.25, 'Stasiun kecil di belakang kuil Kaneiji.'),
+  st('ueno', 'Ueno', '上野', 35.7138, 139.7773, 0.85, 'Taman besar, museum, panda, dan gerbang ke utara.', 'kebun-binatang'),
+  st('okachimachi', 'Okachimachi', '御徒町', 35.7075, 139.7748, 0.55, 'Ujung pasar Ameyoko dan deretan toko permata.'),
+  st('akihabara', 'Akihabara', '秋葉原', 35.6984, 139.773, 0.9, 'Kota listrik: elektronik, gim, dan budaya otaku.', 'kota-listrik'),
+  st('kanda', 'Kanda', '神田', 35.6918, 139.7709, 0.6, 'Gang izakaya di bawah rel bata tua.'),
+];

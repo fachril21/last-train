@@ -1,0 +1,35 @@
+import type { Station } from '../types.ts';
+import { st } from './tokyo-station.ts';
+
+/** Odakyu-gaya (Senja), Kamelia, dan Kayu Manis. */
+export const SOUTHWEST_STATIONS: readonly Station[] = [
+  st('minami-shinjuku', 'Minami-Shinjuku', '南新宿', 35.6835, 139.6986, 0.15, 'Stasiun mungil selangkah dari keramaian.'),
+  st('sangubashi', 'Sangubashi', '参宮橋', 35.6786, 139.6936, 0.2, 'Jalan kecil menuju sisi barat Kuil Meiji.'),
+  st('yoyogi-hachiman', 'Yoyogi-Hachiman', '代々木八幡', 35.6696, 139.6888, 0.3, 'Kuil Hachiman rindang di atas bukit.'),
+  st('yoyogi-uehara', 'Yoyogi-Uehara', '代々木上原', 35.669, 139.6799, 0.55, 'Hunian elegan dengan kafe dan masjid besar Tokyo.'),
+  st('higashi-kitazawa', 'Higashi-Kitazawa', '東北沢', 35.6656, 139.6731, 0.15, 'Sudut hunian kalem sebelum Shimokita.'),
+  st('shimo-kitazawa', 'Shimo-Kitazawa', '下北沢', 35.6615, 139.6668, 0.8, 'Teater kecil, live house, dan toko vintage.'),
+  st('setagaya-daita', 'Setagaya-Daita', '世田谷代田', 35.6585, 139.6615, 0.15, 'Hunian sepi, namanya dari legenda raksasa.'),
+  st('umegaoka', 'Umegaoka', '梅ヶ丘', 35.656, 139.6537, 0.2, 'Bukit dengan taman bunga plum.'),
+  st('gotokuji', 'Gotokuji', '豪徳寺', 35.6537, 139.6472, 0.25, 'Kuil penuh patung kucing pembawa rezeki.'),
+  st('kyodo', 'Kyodo', '経堂', 35.651, 139.6362, 0.45, 'Jalan belanja akrab di jantung Setagaya.'),
+  st('chitose-funabashi', 'Chitose-Funabashi', '千歳船橋', 35.6475, 139.6245, 0.25, 'Permukiman keluarga yang santai.'),
+  st('soshigaya-okura', 'Soshigaya-Okura', '祖師ヶ谷大蔵', 35.6433, 139.6097, 0.25, 'Jalan belanja bertema pahlawan Ultraman.'),
+  st('seijo-gakuenmae', 'Seijo-Gakuenmae', '成城学園前', 35.6401, 139.599, 0.4, 'Hunian mewah dan kota sekolah yang rapi.'),
+  st('daikanyama', 'Daikanyama', '代官山', 35.6482, 139.7033, 0.45, 'Butik dan toko buku cantik yang santai.'),
+  st('naka-meguro', 'Naka-Meguro', '中目黒', 35.6442, 139.699, 0.7, 'Kanal sakura Sungai Meguro dan kafe hits.', 'taman-sakura'),
+  st('yutenji', 'Yutenji', '祐天寺', 35.6372, 139.691, 0.25, 'Kuil tua di tengah permukiman.'),
+  st('gakugei-daigaku', 'Gakugei-Daigaku', '学芸大学', 35.6287, 139.6854, 0.35, 'Nama kampusnya sudah pindah, jajanannya tetap.'),
+  st('toritsu-daigaku', 'Toritsu-Daigaku', '都立大学', 35.6178, 139.6762, 0.25, 'Toko roti dan manisan di hunian tenang.'),
+  st('jiyugaoka', 'Jiyugaoka', '自由が丘', 35.6076, 139.6687, 0.65, 'Toko kue dan gang bergaya Eropa.'),
+  st('den-en-chofu', 'Den-en-chofu', '田園調布', 35.5969, 139.6677, 0.3, 'Kota taman elit dengan jalan memancar.'),
+  st('tamagawa', 'Tamagawa', '多摩川', 35.5894, 139.6687, 0.2, 'Tepi Sungai Tama dan makam kuno.'),
+  st('shin-maruko', 'Shin-Maruko', '新丸子', 35.5807, 139.6617, 0.2, 'Seberang sungai, sudah masuk Kawasaki.'),
+  st('musashi-kosugi', 'Musashi-Kosugi', '武蔵小杉', 35.5766, 139.6594, 0.75, 'Hutan apartemen menjulang di Kawasaki.'),
+  st('ikejiri-ohashi', 'Ikejiri-Ohashi', '池尻大橋', 35.6505, 139.6844, 0.3, 'Simpang jalan tol melingkar dengan taman atap.'),
+  st('sangen-jaya', 'Sangen-Jaya', '三軒茶屋', 35.6437, 139.6706, 0.65, 'Gang minum retro di bawah Menara Wortel.'),
+  st('komazawa-daigaku', 'Komazawa-Daigaku', '駒沢大学', 35.6334, 139.6617, 0.35, 'Akses ke taman olahraga Komazawa.'),
+  st('sakura-shimmachi', 'Sakura-Shimmachi', '桜新町', 35.6317, 139.6452, 0.25, 'Kampung halaman manga Sazae-san.'),
+  st('yoga', 'Yoga', '用賀', 35.6266, 139.6338, 0.35, 'Gerbang ke taman Kinuta yang luas.'),
+  st('futako-tamagawa', 'Futako-Tamagawa', '二子玉川', 35.6117, 139.6268, 0.65, 'Belanja keluarga di tepi Sungai Tama.'),
+];

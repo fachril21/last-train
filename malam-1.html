@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kereta Terakhir (prototipe M1)</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/ui/style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="Stasiun, tampak dari atas"></canvas>
+
+  <header class="hud" id="hud" hidden>
+    <div class="sign goal"><span class="code">H</span><span>Pulang ke <strong id="home"></strong><small id="here"></small></span></div>
+    <div class="clock"><time id="clock"></time><span id="speed" hidden>waktu dipercepat</span>
+      <div class="stamina" role="meter" aria-label="Tenaga lari" aria-valuemin="0" aria-valuemax="100" id="stamina"><i></i></div></div>
+    <button id="map-button" type="button" aria-expanded="false" aria-controls="map">Peta <kbd>M</kbd></button>
+  </header>
+
+  <p id="announce" class="announce" role="status" aria-live="polite"></p>
+
+  <section id="board" class="sign board" aria-label="Papan keberangkatan" hidden>
+    <h2>Keberangkatan <span id="board-station"></span></h2>
+    <table><thead><tr><th>Jam</th><th>Tujuan</th><th>Peron</th></tr></thead><tbody id="board-rows"></tbody></table>
+  </section>
+
+  <section id="ride" class="sign ride" aria-label="Di dalam kereta" hidden><p id="ride-text"></p></section>
+
+  <section id="map" class="sign map" aria-label="Peta jalur" hidden>
+    <h2><span class="code">H</span> Jalur Hoshi</h2>
+    <ol id="line"></ol>
+    <p>Jam tetap jalan saat peta dibuka.</p>
+  </section>
+
+  <footer class="actions" id="actions" hidden>
+    <button id="run" type="button" class="touch-only">Lari</button>
+    <button id="sit" type="button">Duduk <kbd>T</kbd></button>
+    <button id="primary" type="button" class="primary" hidden></button>
+  </footer>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <h1 id="dialog-title"></h1>
+    <p id="dialog-text"></p>
+    <dl id="dialog-facts"></dl>
+    <button id="dialog-go" type="button" class="primary"></button>
+    <button id="copy" type="button" class="quiet" hidden>Salin data uji</button>
+    <p id="dialog-hint" class="hint"></p>
+  </dialog>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+pasangan asal-tujuan dengan minimal 1 transit: 54
+stasiun 12, jalur 4, kereta 124, malam 400, tanpa solusi 0
+
+Peluang sampai rumah per kelonggaran waktu (menit game)
+bot                       0    5   10   15   20   30
+jadwal, 0% salah       100% 100% 100% 100% 100% 100%
+jadwal, 10% salah       88%  88%  91%  92%  97%  99%
+jadwal, 25% salah       73%  75%  77%  84%  88%  94%
+peta saja, 10% salah    56%  65%  69%  92%  92%  98%
+peta saja, 25% salah    50%  59%  61%  80%  84%  93%
+
+Durasi satu malam (median, kelonggaran 15)
+menit game { ride: 9.5, wait: 5.5, walk: 8, legs: 2 }
+skala 1:5 terus            total 4.8 menit nyata, porsi pasif 67%
+1:5 jalan, 1:20 naik       total 3.3 menit nyata, porsi pasif 51%
+1:5 jalan, 1:20 naik+tunggu total 2.4 menit nyata, porsi pasif 33%
+
+Pilihan rute (kelonggaran 15): berapa jalur+arah pertama yang tetap sampai rumah
+minimal 2 pilihan: 50%, median 1
+
+Mampir ambil stempel sebelum pulang ke Hoshi (menit game yang dikorbankan, 2 menit di tempat stempel)
+kombinasi 110: p25 10, median 14, p75 24, maks 37
+kelonggaran  5: 12% stempel masih terkejar
+kelonggaran 10: 31% stempel masih terkejar
+kelonggaran 15: 53% stempel masih terkejar
+kelonggaran 20: 67% stempel masih terkejar
+kelonggaran 30: 95% stempel masih terkejar

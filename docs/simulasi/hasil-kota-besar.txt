@@ -1,0 +1,27 @@
+
+== kecil: 56 stasiun, 5 jalur, 7 stasiun transit, 3.080 pasangan asal-tujuan
+lama perjalanan (menit game)          median 30, p90 40, kereta per perjalanan 2 (p90 3)
+lama main (menit nyata)               kereta 1:20 median 2.5, p90 3.4; kereta 1:60 median 1.9, p90 2.7
+rute berbeda yang selisihnya <=5 menit   median 1; minimal 2: 12%; minimal 3: 0%
+rute "pindah paling sedikit" kalah     19% kasus, median rugi 7 menit
+berangkat 7 menit lebih telat          rute terbaik berubah di 9% kasus
+transit 2x lebih cepat (lari, gerbong) menang >2 menit di 44% kasus, median 5 menit
+satu jalur telat 12 menit             cari rute baru menang >2 menit di 18% kasus, median 7 menit
+
+== sedang: 146 stasiun, 11 jalur, 36 stasiun transit, 21.170 pasangan asal-tujuan
+lama perjalanan (menit game)          median 39, p90 50, kereta per perjalanan 2 (p90 3)
+lama main (menit nyata)               kereta 1:20 median 3.3, p90 4.2; kereta 1:60 median 2.4, p90 3.3
+rute berbeda yang selisihnya <=5 menit   median 1; minimal 2: 33%; minimal 3: 11%
+rute "pindah paling sedikit" kalah     23% kasus, median rugi 7 menit
+berangkat 7 menit lebih telat          rute terbaik berubah di 26% kasus
+transit 2x lebih cepat (lari, gerbong) menang >2 menit di 56% kasus, median 6 menit
+satu jalur telat 12 menit             cari rute baru menang >2 menit di 32% kasus, median 9 menit
+
+== besar: 356 stasiun, 20 jalur, 96 stasiun transit, 126.380 pasangan asal-tujuan
+lama perjalanan (menit game)          median 51, p90 64, kereta per perjalanan 2 (p90 3)
+lama main (menit nyata)               kereta 1:20 median 3.9, p90 4.9; kereta 1:60 median 2.8, p90 3.6
+rute berbeda yang selisihnya <=5 menit   median 1; minimal 2: 39%; minimal 3: 20%
+rute "pindah paling sedikit" kalah     24% kasus, median rugi 7 menit
+berangkat 7 menit lebih telat          rute terbaik berubah di 36% kasus
+transit 2x lebih cepat (lari, gerbong) menang >2 menit di 60% kasus, median 6 menit
+satu jalur telat 12 menit             cari rute baru menang >2 menit di 35% kasus, median 10 menit
