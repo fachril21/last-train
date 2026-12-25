@@ -4,26 +4,10 @@ import type { IconName } from './dom.ts';
 import { badge, inkOn, kindLabel } from './parts.ts';
 import { createRide } from './ride.ts';
 
-export interface PlayScreen { readonly el: HTMLElement; readonly phoneButton: HTMLElement; update(v: PlayView): void; stop(): void }
+export interface PlayScreen { readonly el: HTMLElement; readonly phoneButton: HTMLElement; update(v: PlayView): void; }
 
 const NORMAL_SPEED = 5, LATE_SOON = 180, WAIT_ROWS = 4;
 const WHERE = { aula: 'aula stasiun', peron: 'di peron', kereta: 'di kereta' } as const;
-
-/** Tahan untuk lari. Dilepas juga saat jari keluar layar atau HUD ditutup. */
-function runButton(actions: Actions) {
-  const button = h('button', { type: 'button', class: 'kt-run', 'aria-pressed': 'false' }, icon('lari'), 'Lari');
-  let on = false;
-  const set = (next: boolean) => {
-    if (next === on) return;
-    on = next;
-    button.setAttribute('aria-pressed', String(on));
-    actions.run(on);
-  };
-  button.addEventListener('pointerdown', (e) => { button.setPointerCapture(e.pointerId); set(true); });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur'] as const) button.addEventListener(type, () => set(false));
-  button.addEventListener('contextmenu', (e) => e.preventDefault());
-  return { button, release: () => set(false) };
-}
 
 function destination() {
   const name = h('strong'), kanji = h('span', { lang: 'ja', 'aria-hidden': 'true' }), exit = h('small'), target = h('b'), margin = h('span', { class: 'kt-margin' }), deadline = h('p', { class: 'kt-deadline' });
@@ -91,18 +75,17 @@ function toolbar(actions: Actions) {
 
 function actionBar(actions: Actions) {
   const label = h('span'), main = h('button', { type: 'button', class: 'kt-go kt-primary', click: () => actions.primary() }, h('kbd', {}, 'E'), label);
-  const wait = h('button', { type: 'button', class: 'kt-plain', click: () => actions.wait() }), run = runButton(actions);
+  const wait = h('button', { type: 'button', class: 'kt-plain', click: () => actions.wait() });
   const stamina = h('div', { class: 'kt-stamina', role: 'meter', 'aria-label': 'Tenaga', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i')), tired = h('span');
   stamina.append(tired);
   return {
-    el: h('div', { class: 'kt-actions' }, stamina, wait, main, run.button), release: run.release,
+    el: h('div', { class: 'kt-actions' }, stamina, wait, main),
     update(v: PlayView): void {
       const energy = Math.min(1, Math.max(0, v.stamina));
       show(main, v.primary !== null);
       if (v.primary !== null) setText(label, v.primary);
       show(wait, v.canWait || v.waiting);
       setText(wait, v.waiting ? 'Berhenti menunggu' : 'Tunggu');
-      show(run.button, !v.riding);
       show(stamina, !v.riding && (energy < 0.995 || v.exhausted));
       setVar(stamina, '--fill', energy.toFixed(2));
       setAttr(stamina, 'aria-valuenow', String(Math.round(energy * 100)));
@@ -119,9 +102,19 @@ export function createPlay(actions: Actions): PlayScreen {
     h('div', { class: 'kt-bottom' }, side.board, ride.el, bar.el));
   // Klik mouse tidak mencuri fokus, supaya Spasi/Enter setelahnya tetap milik game.
   el.addEventListener('mousedown', (e) => e.preventDefault());
+  // Browser hanya membuat "klik" dari jari pertama. Saat jempol kiri menahan analog, tombol dipencet jari kedua.
+  let pressed: { id: number; button: HTMLButtonElement } | null = null;
+  const buttonAt = (target: EventTarget | null) => (target instanceof Element ? target.closest('button') : null);
+  el.addEventListener('pointerdown', (e) => { const button = buttonAt(e.target); if (e.pointerType === 'touch' && !e.isPrimary && button) pressed = { id: e.pointerId, button }; });
+  el.addEventListener('pointercancel', () => { pressed = null; });
+  el.addEventListener('pointerup', (e) => {
+    if (pressed?.id !== e.pointerId) return;
+    const { button } = pressed;
+    pressed = null;
+    if (buttonAt(document.elementFromPoint(e.clientX, e.clientY)) === button) button.click();
+  });
   return {
     el, phoneButton: tools.phone,
-    stop: bar.release,
     update(v) {
       dest.update(v); step.update(v); side.update(v); tools.update(v); bar.update(v); ride.update(v.riding);
       setText(time, clock(v.time));

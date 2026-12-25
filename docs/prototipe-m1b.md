@@ -14,9 +14,9 @@ Buka `http://localhost:5173`. Tambah `?debug&seed=7` untuk mengulang perjalanan 
 
 | | Keyboard | Sentuh |
 |---|---|---|
-| Jalan | WASD / panah, atau klik lantai | ketuk lantai |
-| Lari | Shift | tahan tombol Lari |
-| Putar kamera | seret | seret |
+| Jalan | WASD / panah, atau klik lantai | analog, muncul di tempat jempol kiri mendarat |
+| Lari | Shift | tarik analog melewati lingkaran |
+| Putar kamera | seret | seret dengan jempol kanan |
 | Naik / turun | E | tombol kuning |
 | Tunggu (waktu dipercepat) | T | Tunggu |
 | Pindah gerbong | A / D di kereta | panah di panel kereta |

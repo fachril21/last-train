@@ -3,10 +3,12 @@ import { createAudio } from '../audio/index.ts';
 import { decodeChallenge } from '../core/challenge.ts';
 import { createCity } from '../core/city.ts';
 import { type Input } from '../core/journey.ts';
+import { findPath } from '../core/move.ts';
 import { platformAt } from '../core/plan.ts';
 import { LINES, STATIONS } from '../data/tokyo.ts';
-import { daylight } from '../types.ts';
+import { type Point, daylight } from '../types.ts';
 import { createUi } from '../ui/index.ts';
+import { createStickView } from '../ui/stick.ts';
 import type { Mode } from '../ui/model.ts';
 import { createCityView } from '../world/city/index.ts';
 import { createControls } from './controls.ts';
@@ -35,15 +37,19 @@ const queue = (next: typeof pending) => { if (screen === 'main' && !phoneOpen) p
 const ui = createUi(root, { stations: STATIONS, lines: LINES }, {
   start: (mode, code) => begin(mode, code),
   chooseRoute, replan: () => { session?.replan(); showPhone(); }, openPhone: setPhone,
-  primary, wait: () => queue({ action: 'wait' }), changeCar: (car) => queue({ car }), run: (on) => controls.setRun(on), toggleTop, mute: toggleMute,
+  primary, wait: () => queue({ action: 'wait' }), changeCar: (car) => queue({ car }), toggleTop, mute: toggleMute,
   retry: () => session && open(new Session(city, session.trip, session.mode, session.challenge)),
   next: () => begin(session?.mode === 'terakhir' ? 'terakhir' : 'perjalanan'), title: showTitle,
 });
+const stickView = createStickView(root);
+let touch = matchMedia('(pointer: coarse)').matches;
+addEventListener('pointerdown', (e) => { touch ||= e.pointerType === 'touch'; }, { capture: true });
 const controls = createControls(canvas, () => session?.journey.ride != null, {
   primary, wait: () => queue({ action: 'wait' }), phone: () => setPhone(!phoneOpen), top: toggleTop, car: (car) => queue({ car }),
   escape: () => { if (phoneOpen && screen === 'main') setPhone(false); },
   drag: (dx, dy) => { if (screen === 'main') stage.view.drag(dx, dy); },
   tap: (x, y) => { const target = screen === 'main' && session ? stage.pick(session.journey, (x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2) : null; if (target) queue({ target }); },
+  stick: stickView.update,
 });
 
 function primary(): void {
@@ -91,6 +97,7 @@ function showPhone(): void {
 function setPhone(on: boolean): void {
   if (screen !== 'main' || !session) return;
   phoneOpen = on;
+  controls.dropStick();
   if (on) { session.replan(); if (!session.routes.length) ui.toast('HP nggak nemu rute dari sini.'); }
   showPhone();
   if (!on) focusGame();
@@ -110,6 +117,7 @@ const names = (id: string) => city.stations.get(id)!.name;
 function hear(signal: Signal): void {
   if (!session) return;
   const j = session.journey, guide = session.guide();
+  if (signal === 'naik') controls.dropStick(); // jempol yang masih menahan analog tidak terbawa ke stasiun berikutnya
   if (signal === 'naik') audio.announce(`Kereta ke ${session.city.plan(j.station).platforms.flatMap((p) => p.tracks).find((t) => t.id === j.ride!.way.id)!.toward}`);
   else if (signal === 'masuk') audio.trainArriving();
   else if (signal === 'pintu') audio.doorChime();
@@ -182,10 +190,13 @@ renderer.setAnimationLoop(() => {
   const raw = Math.max(0, timer.getDelta()), dt = Math.min(raw, MAX_FRAME);
   adapt(raw);
   if (screen === 'main') play(dt); else overview(dt);
+  const walking = screen === 'main' && !phoneOpen && session !== null && !session.journey.ride;
+  stickView.setVisible(touch && walking);
+  if (walking) stickView.setTired(session!.journey.exhausted);
   if (screen === 'main') renderer.render(stage.scene, stage.view.camera);
   else renderer.render(cityView.scene, cityView.camera);
 });
 
 resize();
 showTitle();
-if (debug) Object.assign(window, { kt: { get session() { return session; }, get screen() { return screen; }, get ratio() { return ratio; }, renderer, stage, city, queue, choose: chooseRoute } });
+if (debug) Object.assign(window, { kt: { get session() { return session; }, get screen() { return screen; }, get ratio() { return ratio; }, renderer, stage, city, queue, choose: chooseRoute, pathTo: (to: Point) => (session ? findPath(city.grid(session.journey.station), session.journey.pos, to) : []) } });

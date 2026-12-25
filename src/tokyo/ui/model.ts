@@ -28,7 +28,7 @@ export interface ResultView {
 export interface Actions {
   start(mode: Mode, code?: string): void; // dari judul
   chooseRoute(routeId: string): void; replan(): void; openPhone(open: boolean): void;
-  primary(): void; wait(): void; changeCar(delta: 1 | -1): void; run(on: boolean): void; toggleTop(): void; mute(): void;
+  primary(): void; wait(): void; changeCar(delta: 1 | -1): void; toggleTop(): void; mute(): void;
   retry(): void; next(): void; title(): void;
 }
 export interface TitleView { readonly stationCount: number; readonly lineCount: number; readonly visited: number; readonly wins: number; readonly trips: number; readonly dailyDone: boolean }

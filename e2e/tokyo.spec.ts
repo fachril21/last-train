@@ -75,22 +75,110 @@ test('perjalanan penuh di desktop: rencana, jalan, naik, transit, hasil', async 
   expect(errors).toEqual([]);
 });
 
+/** Jari sungguhan lewat protokol Chrome: bisa beberapa jari sekaligus. */
+async function fingers(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  return (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+}
+const THUMB = { x: 100, y: 660 }, FAR = 82;
+
+/** Arah analog menuju titik berikutnya di jalur, memakai arah kamera saat itu. */
+const steer = (page: Page) => page.evaluate(() => {
+  const { kt } = window as any, j = kt.session?.journey;
+  if (kt.screen !== 'main' || !j || j.ride) return null;
+  const g = kt.session.guide(), plan = kt.city.plan(j.station), track = plan.platforms.flatMap((p: any) => p.tracks).find((t: any) => t.id === g.trackId);
+  const goal = track ? track.doors[4] : g.exit ? { x: g.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: 7.5 } : null;
+  if (!goal || (track && Math.hypot(goal.x - j.pos.x, goal.z - j.pos.z) < 0.9)) return null;
+  const next = kt.pathTo(goal).find((p: any) => Math.hypot(p.x - j.pos.x, p.z - j.pos.z) > 0.5) ?? goal, x = next.x - j.pos.x, z = next.z - j.pos.z, l = Math.hypot(x, z), yaw = kt.stage.view.yaw, s = Math.sin(yaw), c = Math.cos(yaw);
+  return { right: (-c * x + s * z) / l, forward: (s * x + c * z) / l };
+});
+
 test.describe('HP', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test('perjalanan penuh hanya dengan sentuhan', async ({ page }) => {
+
+  test('analog: tarik dekat jalan, tarik jauh lari, jempol kanan memutar kamera, ketuk lantai tidak menggerakkan', async ({ page }) => {
+    const errors = await open(page, 'seed=11'), touch = await fingers(page);
+    await page.getByRole('button', { name: /Perjalanan/ }).tap();
+    await page.getByRole('button', { name: 'Berangkat' }).tap();
+    await expect(page.locator('.kt-stick-base')).toBeVisible();
+    await page.waitForTimeout(500);
+    await shot(page, 'm3-analog-diam');
+    const state = () => page.evaluate(() => { const { kt } = window as any, j = kt.session.journey; return { x: j.pos.x, z: j.pos.z, moving: j.moving, running: j.running, stamina: j.stamina, yaw: kt.stage.view.yaw }; });
+    const start = await state();
+    await page.touchscreen.tap(300, 560); await page.touchscreen.tap(100, 560); await page.waitForTimeout(300);
+    expect(Math.hypot((await state()).x - start.x, (await state()).z - start.z)).toBeLessThan(0.1);
+
+    await touch('touchStart', { ...THUMB, id: 1 });
+    await touch('touchMove', { x: THUMB.x, y: THUMB.y - 45, id: 1 });
+    await expect.poll(async () => (await state()).moving).toBe(true);
+    expect((await state()).running).toBe(false);
+    await touch('touchMove', { x: THUMB.x, y: THUMB.y - FAR, id: 1 });
+    await expect.poll(async () => (await state()).running).toBe(true);
+    await shot(page, 'm3-analog-lari');
+    const yaw = (await state()).yaw;
+    await touch('touchStart', { x: THUMB.x, y: THUMB.y - FAR, id: 1 }, { x: 300, y: 500, id: 2 });
+    await touch('touchMove', { x: THUMB.x, y: THUMB.y - FAR, id: 1 }, { x: 240, y: 500, id: 2 });
+    await expect.poll(async () => Math.abs((await state()).yaw - yaw)).toBeGreaterThan(0.2);
+    expect((await state()).moving).toBe(true);
+    // Jari kedua memencet tombol sementara jempol kiri tetap menahan analog.
+    const top = (await page.getByRole('button', { name: 'Lihat dari atas' }).boundingBox())!, press = { x: top.x + top.width / 2, y: top.y + top.height / 2, id: 3 }, hold = { x: THUMB.x, y: THUMB.y - FAR, id: 1 };
+    await touch('touchEnd', { x: 240, y: 500, id: 2 }); // hanya jari ini yang diangkat
+    await touch('touchStart', hold, press);
+    await touch('touchEnd', press);
+    await expect(page.getByRole('button', { name: 'Lihat dari atas' })).toHaveAttribute('aria-pressed', 'true');
+    expect((await state()).moving).toBe(true);
+    await touch('touchEnd');
+    await page.getByRole('button', { name: 'Lihat dari atas' }).tap();
+    await expect(page.getByRole('button', { name: 'Lihat dari atas' })).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(async () => (await state()).moving).toBe(false);
+    expect((await state()).stamina).toBeLessThan(1);
+
+    // Jalan menyamping: lurus, tidak berputar di tempat.
+    const a = await state();
+    await touch('touchStart', { ...THUMB, id: 1 }); await touch('touchMove', { x: THUMB.x + 45, y: THUMB.y, id: 1 });
+    await page.waitForTimeout(1500);
+    expect(Math.abs((await state()).yaw - a.yaw)).toBeLessThan(0.15);
+    // Buka HP sambil menahan analog: karakter berhenti dan tidak jalan sendiri setelah ditutup.
+    await page.evaluate(() => (document.querySelector('[aria-label="Buka HP"]') as HTMLElement).click());
+    await page.getByRole('button', { name: 'Tutup HP' }).click();
+    await page.waitForTimeout(300);
+    expect((await state()).moving).toBe(false);
+    await touch('touchEnd');
+    // Menunggu di peron: papan jadwal dan analog sama-sama terbaca.
+    await page.evaluate(() => { const { kt } = window as any, s = kt.session, t = kt.city.plan(s.journey.station).platforms[0].tracks[0]; s.journey = { ...s.journey, pos: t.doors[4], path: [], waiting: true }; });
+    await page.waitForTimeout(400);
+    await shot(page, 'm3-tunggu');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(400);
+    await shot(page, 'm3-mendatar');
+    expect(errors).toEqual([]);
+  });
+
+  test('perjalanan penuh hanya dengan analog dan tombol', async ({ page }) => {
     test.setTimeout(260_000);
-    const errors = await open(page, 'seed=11');
+    const errors = await open(page, 'seed=15'), touch = await fingers(page);
     await shot(page, 'm1-judul');
     await page.getByRole('button', { name: /Perjalanan/ }).tap();
-    await expect(page.getByRole('dialog')).toBeVisible();
     await shot(page, 'm2-hp');
-    await page.evaluate(() => (window as any).kt.choose('0'));
-    await page.waitForTimeout(600);
-    const before = await read(page);
-    await page.touchscreen.tap(110, 450);
-    await expect.poll(async () => { const n = await read(page); return Math.hypot(n.x - before.x, n.z - before.z); }).toBeGreaterThan(0.5);
-    await shot(page, 'm3-aula');
-    await playThrough(page, async (name) => { await page.locator('.kt-actions button', { hasText: name }).first().tap({ timeout: 1500 }).catch(() => {}); }, 'm4');
+    await page.getByRole('button', { name: 'Berangkat' }).tap();
+    let held = false, shots = 0;
+    await expect(async () => {
+      const dir = await steer(page);
+      if (dir) {
+        if (!held) { await touch('touchStart', { ...THUMB, id: 1 }); held = true; }
+        await touch('touchMove', { x: THUMB.x + dir.right * FAR, y: THUMB.y - dir.forward * FAR, id: 1 });
+      } else {
+        if (held) { await touch('touchEnd'); held = false; }
+        const s = await read(page), label = (await page.locator('.kt-primary').textContent({ timeout: 500 }).catch(() => '')) ?? '', main = page.locator('.kt-primary');
+        if (s.riding) { if (shots === 1) { shots++; await shot(page, 'm4-kereta'); } if (s.next === s.alightAt && !s.alight && /Turun di/.test(label)) await main.tap({ timeout: 1000 }).catch(() => {}); }
+        else if (s.screen === 'main') {
+          if (!shots) { shots++; await shot(page, 'm4-peron'); }
+          if (await main.isVisible()) await main.tap({ timeout: 1000 }).catch(() => {});
+          else if (await page.getByRole('button', { name: 'Tunggu', exact: true }).isVisible()) await page.getByRole('button', { name: 'Tunggu', exact: true }).tap({ timeout: 1000 }).catch(() => {});
+        }
+      }
+      expect(await page.evaluate(() => (window as any).kt.screen)).toBe('hasil');
+    }).toPass({ intervals: [40], timeout: 200_000 });
     await shot(page, 'm5-hasil');
     expect(errors).toEqual([]);
   });

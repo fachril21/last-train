@@ -3,7 +3,7 @@ import { CAR_LENGTH, HALL_CEILING, HALL_DEPTH, PLATFORM_Y, type Point, type Stat
 import { heightAt } from '../core/plan.ts';
 
 const DISTANCE = 6.5, MIN_DISTANCE = 1.8, TOP_HEIGHT = 34, TOP_BACK = 15, FOLLOW_DELAY = 1.2;
-const PITCH = 0.32, MIN_PITCH = -0.1, MAX_PITCH = 1.1, DRAG = 0.005;
+const PITCH = 0.32, MIN_PITCH = -0.1, MAX_PITCH = 1.1, DRAG = 0.005, PATH_TURN = 1.8, MANUAL_TURN = 0.9;
 
 /** Kamera orang ketiga: seret untuk memutar, lalu pelan-pelan kembali ke belakang pemain saat berjalan. */
 export class FollowCamera {
@@ -29,17 +29,19 @@ export class FollowCamera {
     return { x: (s * forward - c * right) / length, z: (c * forward + s * right) / length };
   }
 
-  private turnBehind(heading: number | null, dt: number, rate: number): void {
+  /** manual: pemain memegang arah. Jalan menyamping tidak memutar kamera, kalau tidak karakter berputar-putar di tempat. */
+  private turnBehind(heading: number | null, dt: number, manual: boolean): void {
     this.idle += dt;
     if (heading === null || this.idle < FOLLOW_DELAY) return;
     const diff = Math.atan2(Math.sin(heading - this.yaw), Math.cos(heading - this.yaw));
+    const rate = manual ? MANUAL_TURN * Math.max(0, Math.cos(diff)) : PATH_TURN;
     // Jalan mundur ke arah kamera tidak memutar kamera, supaya tidak pusing.
     if (Math.abs(diff) < 2.6) this.yaw += diff * (1 - Math.exp(-rate * dt));
   }
 
   private ease(p: THREE.Vector3, dt: number): void { this.look.lerp(p, 1 - Math.exp(-14 * dt)); }
 
-  station(plan: StationPlan, p: THREE.Vector3, heading: number | null, top: boolean, dt: number): void {
+  station(plan: StationPlan, p: THREE.Vector3, heading: number | null, manual: boolean, top: boolean, dt: number): void {
     this.ease(p, dt);
     const { look, want, camera } = this;
     if (top) {
@@ -47,7 +49,7 @@ export class FollowCamera {
       camera.lookAt(look);
       return;
     }
-    this.turnBehind(heading, dt, 1.8);
+    this.turnBehind(heading, dt, manual);
     const flat = Math.cos(this.pitch), up = Math.sin(this.pitch);
     const place = (d: number) => want.set(look.x - Math.sin(this.yaw) * flat * d, look.y + 1.5 + up * d, look.z - Math.cos(this.yaw) * flat * d);
     let d = DISTANCE;

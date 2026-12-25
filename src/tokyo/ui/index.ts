@@ -28,14 +28,13 @@ export const createUi: CreateUi = (root, data, actions) => {
 
   const layer = () => {
     const covered = !phone.el.hidden || !result.el.hidden;
-    if (play.el.inert !== covered) { play.el.inert = covered; if (covered) play.stop(); }
+    if (play.el.inert !== covered) play.el.inert = covered;
     if (phone.el.inert === result.el.hidden) phone.el.inert = !result.el.hidden;
   };
   const close = (el: HTMLElement) => { show(el, false); layer(); };
 
   return {
     showTitle(v) {
-      play.stop();
       for (const x of [play, phone, result]) show(x.el, false);
       layer();
       title.update(v);
@@ -56,7 +55,7 @@ export const createUi: CreateUi = (root, data, actions) => {
       if (opening) phone.opened();
     },
     showPlay(v) {
-      if (!v) { play.stop(); close(play.el); return; }
+      if (!v) { close(play.el); return; }
       show(title.el, false);
       play.update(v);
       if (play.el.hidden) { show(play.el, true); layer(); }
@@ -71,6 +70,6 @@ export const createUi: CreateUi = (root, data, actions) => {
       if (opening) result.focus();
     },
     toast,
-    dispose() { play.stop(); clearTimeout(toastTimer); phone.dispose(); ui.remove(); },
+    dispose() { clearTimeout(toastTimer); phone.dispose(); ui.remove(); },
   };
 };

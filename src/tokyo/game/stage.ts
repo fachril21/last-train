@@ -155,7 +155,7 @@ export class Stage {
       this.view.face(this.heading); this.view.snap(this.at);
     }
     this.pose(j);
-    this.view.station(plan, this.at, j.moving ? this.heading : null, this.top, dt);
+    this.view.station(plan, this.at, j.moving ? this.heading : null, j.path.length === 0, this.top, dt);
     this.hero.update(dt, { speed: j.moving ? Math.min(speed, 7) : 0, sitting: false, running: j.running });
     crowd?.update(dt, { player: j.pos, openTracks: open });
     const key = `${guide.trackId}|${guide.exit}`;

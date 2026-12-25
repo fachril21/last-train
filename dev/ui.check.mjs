@@ -64,13 +64,5 @@ check('kode disalin utuh', await page.evaluate(async () => (await navigator.clip
 const before = await page.evaluate(() => { window.uji.ui.showResult(window.uji.result); window.uji.ui.dispose(); return document.querySelectorAll('.kt-ui').length; });
 check('dispose bersih', before === 0);
 
-const touch = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
-await touch.goto(`${URL}main`); await touch.waitForSelector('.kt-run');
-const held = await touch.evaluate(() => {
-  const b = document.querySelector('.kt-run'); b.setPointerCapture = () => {};
-  b.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 5, bubbles: true })); window.uji.ui.showPlay(null);
-  return window.uji.calls.join();
-});
-check('lari dilepas saat HUD ditutup', held === 'run:true,run:false');
 console.log(failures.length ? `GAGAL\n${failures.join('\n')}` : 'semua lolos');
 await browser.close();

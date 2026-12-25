@@ -1,13 +1,17 @@
 import type { Point } from '../types.ts';
+import { STICK_IDLE, type StickState, inStickZone, readStick, runDistance, stickOrigin } from './stick.ts';
 
 const MOVES: Readonly<Record<string, readonly [number, number]>> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const TAP_SLOP = 8, TAP_MS = 350;
 
-export interface Handlers { primary(): void; wait(): void; phone(): void; top(): void; car(delta: 1 | -1): void; escape(): void; tap(x: number, y: number): void; drag(dx: number, dy: number): void }
+export interface Handlers { primary(): void; wait(): void; phone(): void; top(): void; car(delta: 1 | -1): void; escape(): void; tap(x: number, y: number): void; drag(dx: number, dy: number): void; stick(origin: { x: number; y: number } | null, dx: number, dy: number, state: StickState): void }
+interface Finger { readonly x: number; readonly y: number; readonly at: number; readonly id: number; readonly moved: boolean }
 
 export function createControls(canvas: HTMLElement, isRiding: () => boolean, h: Handlers) {
   const held = new Set<string>(), KEYS: Readonly<Record<string, () => void>> = { KeyE: h.primary, KeyT: h.wait, Space: h.wait, KeyM: h.phone, KeyV: h.top, Escape: h.escape };
-  let runHeld = false, down: { x: number; y: number; at: number; id: number; moved: boolean } | null = null;
+  // Dua jari terpisah: satu di analog (kiri), satu memutar kamera.
+  let down: Finger | null = null, thumb: { x: number; y: number; id: number } | null = null, stick: StickState = STICK_IDLE;
+  const dropStick = () => { if (!thumb) return; thumb = null; stick = STICK_IDLE; h.stick(null, 0, 0, stick); };
 
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -23,28 +27,44 @@ export function createControls(canvas: HTMLElement, isRiding: () => boolean, h: 
     }
   });
   window.addEventListener('keyup', (e) => held.delete(e.code));
-  const release = () => { held.clear(); runHeld = false; down = null; };
+  const release = () => { held.clear(); down = null; dropStick(); };
   window.addEventListener('blur', release);
-  canvas.addEventListener('pointerdown', (e) => { if (e.button === 0 && !down) { down = { x: e.clientX, y: e.clientY, at: performance.now(), id: e.pointerId, moved: false }; canvas.setPointerCapture(e.pointerId); } });
+  screen.orientation?.addEventListener('change', dropStick); // titik pusatnya milik posisi layar yang lama
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (e.pointerType === 'touch' && !thumb && !isRiding() && inStickZone(e.clientX, e.clientY, innerWidth, innerHeight)) {
+      thumb = { ...stickOrigin(e.clientX, e.clientY, innerWidth, innerHeight), id: e.pointerId };
+      h.stick(thumb, 0, 0, stick);
+    } else if (!down) down = { x: e.clientX, y: e.clientY, at: performance.now(), id: e.pointerId, moved: false };
+    else return;
+    canvas.setPointerCapture(e.pointerId);
+  });
   canvas.addEventListener('pointermove', (e) => {
+    if (thumb?.id === e.pointerId) {
+      const dx = e.clientX - thumb.x, dy = e.clientY - thumb.y;
+      stick = readStick(dx, dy, stick.run, runDistance({ x: thumb.x, z: thumb.y }, dx, dy, { w: innerWidth, h: innerHeight }));
+      h.stick(thumb, dx, dy, stick);
+      return;
+    }
     if (!down || e.pointerId !== down.id) return;
     if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) < TAP_SLOP) return;
     h.drag(e.clientX - down.x, e.clientY - down.y);
     down = { ...down, x: e.clientX, y: e.clientY, moved: true };
   });
   canvas.addEventListener('pointerup', (e) => {
+    if (thumb?.id === e.pointerId) { dropStick(); return; }
     if (!down || e.pointerId !== down.id) return;
-    if (!down.moved && performance.now() - down.at < TAP_MS) h.tap(e.clientX, e.clientY);
+    // Di layar sentuh karakter hanya digerakkan analog; ketuk lantai khusus mouse.
+    if (!down.moved && e.pointerType !== 'touch' && performance.now() - down.at < TAP_MS) h.tap(e.clientX, e.clientY);
     down = null;
   });
-  canvas.addEventListener('pointercancel', () => { down = null; });
+  canvas.addEventListener('pointercancel', (e) => { if (thumb?.id === e.pointerId) dropStick(); else if (down?.id === e.pointerId) down = null; });
   return {
-    release,
-    setRun(on: boolean): void { runHeld = on; },
-    running: (): boolean => runHeld || held.has('ShiftLeft') || held.has('ShiftRight'),
+    release, dropStick,
+    running: (): boolean => stick.run || held.has('ShiftLeft') || held.has('ShiftRight'),
     axes(): { right: number; forward: number } {
       const sum: Point = [...held].reduce((a, code) => { const m = MOVES[code]; return m ? { x: a.x + m[0], z: a.z + m[1] } : a; }, { x: 0, z: 0 });
-      return { right: sum.x, forward: sum.z };
+      return { right: sum.x + stick.right, forward: sum.z + stick.forward };
     },
   };
 }
