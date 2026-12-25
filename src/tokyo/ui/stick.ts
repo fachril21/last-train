@@ -8,6 +8,8 @@ export interface StickView {
   /** origin null = dilepas. */
   update(origin: { readonly x: number; readonly y: number } | null, dx: number, dy: number, state: StickState): void;
   setTired(on: boolean): void;
+  /** Sembunyikan petunjuk saat minigame menempati tempatnya. */
+  setQuiet(on: boolean): void;
 }
 
 export function createStickView(root: HTMLElement): StickView {
@@ -16,6 +18,7 @@ export function createStickView(root: HTMLElement): StickView {
   root.append(base);
   return {
     setVisible: (on) => show(base, on),
+    setQuiet: (on) => { base.toggleAttribute('data-quiet', on); },
     setTired: (on) => { base.toggleAttribute('data-tired', on); },
     update(origin, dx, dy, state) {
       base.toggleAttribute('data-held', origin !== null);

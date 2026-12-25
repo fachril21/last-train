@@ -185,12 +185,6 @@
 .kt-actions .kt-plain { min-height: 52px; }
 .kt-stamina { flex-basis: 100%; display: grid; justify-items: center; color: #fff; font-size: 13px; font-weight: 700; text-shadow: 0 1px 4px #000; }
 .kt-stamina i { width: 180px; height: 8px; border-radius: 4px; border: 1.5px solid #fff; background: linear-gradient(#fff, #fff) 0 0 / 100% 100% no-repeat, var(--navy); background-size: calc(var(--fill) * 100%) 100%, auto; }
-.kt-departures { width: min(600px, 100%); border-collapse: collapse; background: var(--navy); color: #fff; border-radius: 4px; overflow: hidden; }
-.kt-departures caption { padding: 4px 14px; background: var(--cream); color: var(--navy); font-weight: 700; text-align: left; border-radius: 4px 4px 0 0; }
-.kt-departures td { padding: 5px 6px; line-height: 1.25; border-top: 1px solid #35426b; }
-.kt-departures td:first-child { padding-left: 14px; font-size: 18px; }
-.kt-departures td:nth-child(4) { white-space: nowrap; }
-.kt-departures td:last-child { color: var(--yellow); padding-right: 14px; }
 .kt-ride { width: min(960px, 100%); display: grid; grid-template: "head head" auto "next stops" auto "car stops" auto / 230px minmax(0, 1fr); gap: 6px 20px; padding-bottom: 12px; background: var(--cream); border-radius: 4px; overflow: hidden; pointer-events: auto; }
 .kt-ride header { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 7px 16px; background: var(--line); color: var(--on-line); }
 .kt-ride header .kt-badge { background: #fff; color: var(--navy); }
@@ -359,12 +353,9 @@
   .kt-actions .kt-primary { min-height: 48px; font-size: 17px; }
   .kt-bottom { display: flex; justify-content: center; align-items: end; }
   .kt-ride { flex: 1; }
-  .kt-bottom:has(> :is(.kt-ride, .kt-departures):not([hidden])) .kt-actions { flex-direction: column; flex: none; }
+  .kt-bottom:has(> .kt-ride:not([hidden])) .kt-actions { flex-direction: column; flex: none; }
   .kt-stamina { flex-basis: auto; }
-  .kt-departures { font-size: 13px; }
   .kt-stamina i { width: 120px; }
-  .kt-departures td { padding-block: 2px; }
-  .kt-departures tr:nth-child(n+4) { display: none; }
 }
 @media (max-width: 899px) and (max-height: 480px) and (min-width: 641px) {
   .kt-phone { grid-template: "bar body" auto "head body" minmax(0, 1fr) "foot body" auto / 300px minmax(0, 1fr); padding: 0; gap: 0; }

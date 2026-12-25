@@ -4,11 +4,11 @@ import { STICK_IDLE, type StickState, inStickZone, readStick, runDistance, stick
 const MOVES: Readonly<Record<string, readonly [number, number]>> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const TAP_SLOP = 8, TAP_MS = 350;
 
-export interface Handlers { primary(): void; wait(): void; phone(): void; top(): void; car(delta: 1 | -1): void; escape(): void; tap(x: number, y: number): void; drag(dx: number, dy: number): void; stick(origin: { x: number; y: number } | null, dx: number, dy: number, state: StickState): void }
+export interface Handlers { primary(): void; wait(): void; beat(): void; phone(): void; top(): void; car(delta: 1 | -1): void; escape(): void; tap(x: number, y: number): void; drag(dx: number, dy: number): void; stick(origin: { x: number; y: number } | null, dx: number, dy: number, state: StickState): void }
 interface Finger { readonly x: number; readonly y: number; readonly at: number; readonly id: number; readonly moved: boolean }
 
 export function createControls(canvas: HTMLElement, isRiding: () => boolean, h: Handlers) {
-  const held = new Set<string>(), KEYS: Readonly<Record<string, () => void>> = { KeyE: h.primary, KeyT: h.wait, Space: h.wait, KeyM: h.phone, KeyV: h.top, Escape: h.escape };
+  const held = new Set<string>(), KEYS: Readonly<Record<string, () => void>> = { KeyE: h.primary, KeyT: h.wait, Space: h.beat, KeyM: h.phone, KeyV: h.top, Escape: h.escape };
   // Dua jari terpisah: satu di analog (kiri), satu memutar kamera.
   let down: Finger | null = null, thumb: { x: number; y: number; id: number } | null = null, stick: StickState = STICK_IDLE;
   const dropStick = () => { if (!thumb) return; thumb = null; stick = STICK_IDLE; h.stick(null, 0, 0, stick); };

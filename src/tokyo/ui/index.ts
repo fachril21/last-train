@@ -69,6 +69,7 @@ export const createUi: CreateUi = (root, data, actions) => {
       layer();
       if (opening) result.focus();
     },
+    songSlot: play.songSlot,
     toast,
     dispose() { clearTimeout(toastTimer); phone.dispose(); ui.remove(); },
   };

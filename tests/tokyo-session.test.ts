@@ -28,7 +28,7 @@ describe('sesi permainan', () => {
     expect(city.plan(s.trip.from).platforms.flatMap((p) => p.tracks.map((t) => t.id))).toContain(g.trackId);
     const view = playView(city, s.trip, s.journey, extra(s));
     expect(view.riding).toBeNull();
-    expect(view.departures.length).toBeGreaterThan(0);
+    expect(departureRows(city, s.trip, s.journey, 6).length).toBeGreaterThan(0);
   });
 
   test('dimainkan sampai habis: panduan, tampilan kereta, hasil, dan kode teman konsisten', () => {

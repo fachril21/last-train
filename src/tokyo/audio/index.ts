@@ -1,5 +1,6 @@
 import { Ambience, type Scene } from './ambience.ts';
 import { type Engine, createEngine } from './engine.ts';
+import { midiToHz } from './melody.ts';
 import * as sfx from './sfx.ts';
 import { createVoice } from './voice.ts';
 
@@ -8,6 +9,7 @@ export interface GameAudio {
   setScene(s: Scene): void; // boleh tiap frame; speed dalam m/detik
   trainArriving(): void; doorChime(): void; departureMelody(stationId: string): void; footstep(running: boolean): void;
   ticketGate(): void; notify(): void; success(): void; fail(): void;
+  songNote(tones: readonly { readonly midi: number; readonly delay: number; readonly length: number; readonly gain: number }[], bright: number): void; // ketukan minigame
   announce(text: string): void;
   setMuted(m: boolean): void;
 }
@@ -43,6 +45,7 @@ export function createAudio(): GameAudio {
     departureMelody: (id) => play((e, at) => sfx.departureMelody(e, at, id)),
     footstep: (running) => play((e, at) => sfx.footstep(e, at, running)),
     ticketGate: () => play(sfx.ticketGate), notify: () => play(sfx.notify), success: () => play(sfx.success), fail: () => play(sfx.fail),
+    songNote: (tones, bright) => play((e, at) => { for (const t of tones) sfx.bell(e, at + t.delay, midiToHz(t.midi), 0.24 * t.gain, Math.max(0.55, t.length * 1.6), bright); }),
     announce(text) { if (!muted) voice.say(text); },
     setMuted(m) {
       muted = m;

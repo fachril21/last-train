@@ -50,14 +50,14 @@ async function copyFrom(node: HTMLElement, text: string): Promise<boolean> {
 
 export function createResult(actions: Actions, patternOf: PatternOf, toast: (text: string) => void): ResultScreen {
   const mode = h('p', { class: 'kt-mode-name' }), title = h('h2', { id: 'kt-result-title' }), summary = h('p', { class: 'kt-summary' }), arrive = h('p', { class: 'kt-big' }), facts = h('p', { class: 'kt-versus' });
-  const lanes = h('section', { class: 'kt-lanes', 'aria-label': 'Perbandingan rute' }), losses = h('section'), learned = h('section'), share = h('p', { class: 'kt-share' }), code = h('code'), dare = h('div'), visited = h('p', { class: 'kt-visited' });
+  const lanes = h('section', { class: 'kt-lanes', 'aria-label': 'Perbandingan rute' }), losses = h('section'), learned = h('section'), share = h('p', { class: 'kt-share' }), code = h('code'), dare = h('div'), stamps = h('section'), visited = h('p', { class: 'kt-visited' });
   const copier = (name: string, node: HTMLElement, done: string) => h('button', { type: 'button', class: 'kt-plain', click: () => {
     void copyFrom(node, node.textContent ?? '').then((ok) => toast(ok ? done : 'Belum bisa menyalin otomatis. Teksnya sudah dipilih.'));
   } }, name);
   const retry = h('button', { type: 'button', class: 'kt-go', click: () => actions.retry() }, 'Lagi');
   const board = h('div', { class: 'kt-result-board' },
     h('header', {}, h('div', {}, mode, title, summary), h('div', { class: 'kt-score' }, arrive, facts)), lanes,
-    h('div', { class: 'kt-result-cols' }, losses, learned,
+    h('div', { class: 'kt-result-cols' }, losses, h('div', {}, stamps, learned),
       h('section', {}, h('h3', {}, 'Ajak teman'), share, copier('Salin hasil', share, 'Hasil disalin'), dare)));
   dare.append(h('p', { class: 'kt-challenge' }, 'Kode tantangan ', code), copier('Salin kode', code, 'Kode disalin'));
   const el = h('section', { class: 'kt-result', 'aria-labelledby': 'kt-result-title', tabindex: -1 }, h('div', { class: 'kt-result-panel' }, board,
@@ -73,6 +73,8 @@ export function createResult(actions: Actions, patternOf: PatternOf, toast: (tex
       losses.replaceChildren(h('h3', {}, 'Menit yang hilang'), lossList(v) || '');
       learned.hidden = v.learned.length === 0;
       learned.replaceChildren(h('h3', {}, 'Baru di Catatan'), h('ul', { class: 'kt-learned' }, ...v.learned.map((x) => h('li', {}, x))));
+      stamps.hidden = v.stamps.fresh.length === 0;
+      stamps.replaceChildren(h('h3', {}, `Stempel baru, total ${v.stamps.total}`), h('p', { class: 'kt-stamps' }, ...v.stamps.fresh.map((x) => h('span', { class: 'kt-stamp' }, h('b', { lang: 'ja' }, x.kanji), h('span', {}, x.name)))));
       setText(share, v.shareText); setText(code, v.challengeCode); dare.hidden = v.challengeCode === '';
       setText(visited, `${v.visited} dari ${v.totalStations} stasiun dikunjungi`);
       board.scrollTop = 0;

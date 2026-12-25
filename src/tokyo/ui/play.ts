@@ -1,12 +1,12 @@
 import type { Actions, PlayView } from './model.ts';
 import { clock, h, icon, keyed, setAttr, setIcon, setText, setVar, show, span } from './dom.ts';
 import type { IconName } from './dom.ts';
-import { badge, inkOn, kindLabel } from './parts.ts';
+import { inkOn } from './parts.ts';
 import { createRide } from './ride.ts';
 
-export interface PlayScreen { readonly el: HTMLElement; readonly phoneButton: HTMLElement; update(v: PlayView): void; }
+export interface PlayScreen { readonly el: HTMLElement; readonly phoneButton: HTMLElement; readonly songSlot: HTMLElement; update(v: PlayView): void; }
 
-const NORMAL_SPEED = 5, LATE_SOON = 180, WAIT_ROWS = 4;
+const NORMAL_SPEED = 5, LATE_SOON = 180;
 const WHERE = { aula: 'aula stasiun', peron: 'di peron', kereta: 'di kereta' } as const;
 
 function destination() {
@@ -43,17 +43,13 @@ function stepSign() {
 }
 
 function sideBlocks() {
-  const rivals = h('ul', { class: 'kt-rivals', 'aria-label': 'Lawan' }), board = h('table', { class: 'kt-departures' }), putRivals = keyed(rivals), body = h('tbody'), putBoard = keyed(body);
-  board.append(h('caption', {}, 'Kereta berikutnya'), body);
+  const rivals = h('ul', { class: 'kt-rivals', 'aria-label': 'Lawan' }), putRivals = keyed(rivals);
   const placeName = h('strong'), placeKanji = h('span', { lang: 'ja' }), where = h('small'), place = h('p', { class: 'kt-place' }, placeName, placeKanji, where);
   return {
-    rivals, board, place,
+    rivals, place,
     update(v: PlayView): void {
       show(rivals, v.rivals.length > 0);
       putRivals(JSON.stringify(v.rivals), () => v.rivals.map((r) => h('li', { '--line': r.color }, h('b', {}, r.label), h('span', {}, r.stationName), h('small', {}, r.status))));
-      const rows = v.waiting && !v.riding ? v.departures.slice(0, WAIT_ROWS) : [];
-      show(board, rows.length > 0);
-      putBoard(JSON.stringify(rows), () => rows.map((d) => h('tr', {}, h('td', {}, h('b', {}, d.time)), h('td', {}, badge(d.letter, d.color)), h('td', {}, `${kindLabel(d.kind)} arah ${d.toward}`), h('td', {}, `Peron ${d.trackNumber}`), h('td', {}, d.note))));
       show(place, !v.riding);
       setText(placeName, v.place); setText(placeKanji, v.placeKanji); setText(where, WHERE[v.where]);
     },
@@ -75,18 +71,23 @@ function toolbar(actions: Actions) {
 
 function actionBar(actions: Actions) {
   const label = h('span'), main = h('button', { type: 'button', class: 'kt-go kt-primary', click: () => actions.primary() }, h('kbd', {}, 'E'), label);
-  const wait = h('button', { type: 'button', class: 'kt-plain', click: () => actions.wait() });
-  const stamina = h('div', { class: 'kt-stamina', role: 'meter', 'aria-label': 'Tenaga', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i')), tired = h('span');
-  stamina.append(tired);
+  const wait = h('button', { type: 'button', class: 'kt-plain', click: () => actions.wait() }), rest = h('button', { type: 'button', class: 'kt-plain', click: () => actions.rest() }, 'Waktu normal');
+  const stamina = h('div', { class: 'kt-stamina', role: 'meter', 'aria-label': 'Tenaga', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i')), tired = h('span'), bonus = h('b'), spirit = h('span', { class: 'kt-spirit' });
+  stamina.append(spirit, bonus, tired);
   return {
-    el: h('div', { class: 'kt-actions' }, stamina, wait, main),
+    el: h('div', { class: 'kt-actions' }, stamina, rest, wait, main),
     update(v: PlayView): void {
+      const cheer = v.spirit > 0 || v.where === 'peron'; // di peron selalu tampil, supaya panel melodi tidak meloncat
       const energy = Math.min(1, Math.max(0, v.stamina));
       show(main, v.primary !== null);
       if (v.primary !== null) setText(label, v.primary);
       show(wait, v.canWait || v.waiting);
-      setText(wait, v.waiting ? 'Berhenti menunggu' : 'Tunggu');
-      show(stamina, !v.riding && (energy < 0.995 || v.exhausted));
+      show(rest, v.waiting);
+      setText(wait, v.waiting ? 'Percepat' : 'Tunggu');
+      show(stamina, !v.riding && (energy < 0.995 || v.exhausted || cheer));
+      show(spirit, cheer); show(bonus, cheer);
+      setVar(spirit, '--spirit', v.spirit.toFixed(2));
+      setText(bonus, `Semangat +${Math.round(v.spirit * 100)}%`);
       setVar(stamina, '--fill', energy.toFixed(2));
       setAttr(stamina, 'aria-valuenow', String(Math.round(energy * 100)));
       setAttr(stamina, 'data-tired', v.exhausted ? '' : null);
@@ -98,13 +99,15 @@ function actionBar(actions: Actions) {
 export function createPlay(actions: Actions): PlayScreen {
   const dest = destination(), step = stepSign(), side = sideBlocks(), tools = toolbar(actions), bar = actionBar(actions), ride = createRide(actions);
   const time = h('b'), fast = h('small', {}, 'waktu dipercepat'), notice = h('p', { class: 'kt-notice', role: 'alert', hidden: true });
+  const songSlot = h('div', { class: 'kt-song-slot' });
   const el = h('div', { class: 'kt-play' }, dest.el, h('div', { class: 'kt-center' }, step.el, notice), h('p', { class: 'kt-clock', 'aria-label': 'Jam' }, time, fast), tools.el, side.place, side.rivals,
-    h('div', { class: 'kt-bottom' }, side.board, ride.el, bar.el));
+    h('div', { class: 'kt-bottom' }, songSlot, ride.el, bar.el));
   // Klik mouse tidak mencuri fokus, supaya Spasi/Enter setelahnya tetap milik game.
   el.addEventListener('mousedown', (e) => e.preventDefault());
   // Browser hanya membuat "klik" dari jari pertama. Saat jempol kiri menahan analog, tombol dipencet jari kedua.
+  // Panel melodi tidak ikut: ia sudah mendengar pointerdown, jadi klik buatan akan menghitungnya dua kali.
   let pressed: { id: number; button: HTMLButtonElement } | null = null;
-  const buttonAt = (target: EventTarget | null) => (target instanceof Element ? target.closest('button') : null);
+  const buttonAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLButtonElement>('button:not(.kt-song)') : null);
   el.addEventListener('pointerdown', (e) => { const button = buttonAt(e.target); if (e.pointerType === 'touch' && !e.isPrimary && button) pressed = { id: e.pointerId, button }; });
   el.addEventListener('pointercancel', () => { pressed = null; });
   el.addEventListener('pointerup', (e) => {
@@ -114,7 +117,7 @@ export function createPlay(actions: Actions): PlayScreen {
     if (buttonAt(document.elementFromPoint(e.clientX, e.clientY)) === button) button.click();
   });
   return {
-    el, phoneButton: tools.phone,
+    el, phoneButton: tools.phone, songSlot,
     update(v) {
       dest.update(v); step.update(v); side.update(v); tools.update(v); bar.update(v); ride.update(v.riding);
       setText(time, clock(v.time));

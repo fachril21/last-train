@@ -17,3 +17,4 @@
 .kt-stick-hint { position: absolute; left: calc(-1 * var(--r)); top: calc(-1 * var(--r) - 30px); margin: 0; width: max-content; color: #fff; font: 700 14px/1.4 "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; text-shadow: 0 1px 4px #000; }
 .kt-stick[data-held] .kt-stick-hint { top: calc(-1 * var(--run) - 30px); }
 @media (prefers-reduced-motion: no-preference) { .kt-stick { transition: opacity .15s; } }
+.kt-stick[data-quiet] .kt-stick-hint { display: none; }

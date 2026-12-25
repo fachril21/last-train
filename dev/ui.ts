@@ -70,8 +70,7 @@ const trip: TripCard = { mode: params.get('layar') === 'kalah' ? 'terakhir' : 'p
 const base: PlayView = {
   trip, time: T0 + 60, target: routes[0]!.arrive, place: isLong ? longest.name : here.name, placeKanji: isLong ? longest.kanji : here.kanji, where: 'aula',
   step: { text: `Peron 3, arah ${legsA[0]!.toward}`, detail: 'Turun tangga di sayap selatan. Berangkat 22:15', color: legsA[0]!.color, letter: legsA[0]!.letter },
-  speed: 5, stamina: 0.55, exhausted: false, primary: 'Turun ke peron', canWait: true, waiting: false, riding: null, notice: null, topView: false, muted: false,
-  departures: legsC.map((l, i) => ({ trackNumber: i + 1, letter: l.letter, color: l.color, kind: l.kind, toward: l.toward, time: '22:1' + (3 + i), note: i ? '' : 'telat 2 mnt' })),
+  speed: 5, stamina: 0.55, spirit: 0.4, exhausted: false, primary: 'Turun ke peron', canWait: true, waiting: false, riding: null, notice: null, topView: false, muted: false,
   rivals: [{ id: '1', label: 'Rute HP', color: '#8fb4ff', stationName: here.name, status: 'menunggu kereta' }, { id: '2', label: 'Dimas', color: '#ffb35c', stationName: legsA[0]!.to, status: 'ganti jalur' }],
 };
 const riding: PlayView = { ...base, where: 'kereta', primary: 'Bersiap turun', speed: 60, notice: 'Jalur ini telat sekitar 4 menit karena pemeriksaan rel.', step: { ...base.step, text: `Turun di ${legsA[0]!.to}`, detail: '4 stasiun lagi. Pindah gerbong biar dekat tangga' },
@@ -79,7 +78,7 @@ const riding: PlayView = { ...base, where: 'kereta', primary: 'Bersiap turun', s
     stops: lines[0]!.stops.slice(0, 14).map((id, i) => ({ name: byId.get(id)!.name, time: T0 + i * 130, passed: i < 3 })) } };
 const lost = params.get('layar') === 'kalah';
 const result: ResultView = { trip, won: !lost, lost, title: lost ? 'Kereta terakhir sudah lewat' : 'Lu ngalahin HP', summary: lost ? 'Lu berhenti dua stasiun sebelum tujuan. Tinggal cari kopi dan tunggu pagi.' : 'Pindah lebih awal di stasiun kedua ternyata menghemat satu kereta penuh.', arrive: routes[0]!.arrive - 240, target: routes[0]!.arrive, best: routes[0]!.arrive - 420, mine: legsA, bestLegs: legsB,
-  losses: [{ text: `Menunggu di ${last.from}, kereta sebelumnya baru saja lewat`, minutes: 3 }, { text: 'Naik gerbong yang jauh dari tangga', minutes: 1 }], shareText: `Kereta Terakhir\n${here.name} ke ${goal.name}\n4 menit lebih cepat dari HP`, challengeCode: `KT1-${'7f3a9c2e_shibuya.kichijoji-'.repeat(9)}`, visited: 48, totalStations: stations.length, learned: [`Gerbong 4 paling dekat tangga di ${last.from}`, 'Peron 1 dan 2 berseberangan, pindahnya cuma 1 menit'] };
+  losses: [{ text: `Menunggu di ${last.from}, kereta sebelumnya baru saja lewat`, minutes: 3 }, { text: 'Naik gerbong yang jauh dari tangga', minutes: 1 }], shareText: `Kereta Terakhir\n${here.name} ke ${goal.name}\n4 menit lebih cepat dari HP`, challengeCode: `KT1-${'7f3a9c2e_shibuya.kichijoji-'.repeat(9)}`, visited: 48, totalStations: stations.length, stamps: { total: 12, fresh: [{ name: 'Ueno', kanji: '上野' }] }, learned: [`Gerbong 4 paling dekat tangga di ${last.from}`, 'Peron 1 dan 2 berseberangan, pindahnya cuma 1 menit'] };
 
 function paintCity(): void {
   const canvas = document.querySelector('canvas')!, g = canvas.getContext('2d')!, rng = mulberry32(3), day = params.get('jam') === 'siang', w = canvas.width = 1440, height = canvas.height = 900;
@@ -101,7 +100,7 @@ const actions = Object.fromEntries(['start', 'chooseRoute', 'replan', 'openPhone
 const ui = createUi(document.querySelector<HTMLElement>('#app')!, { stations, lines }, actions);
 const phone = (playing: boolean) => ui.showPhone({ trip, time: T0, hereId: here.id, routes, chosen: playing ? 'a' : null, firstTime: !playing });
 const screens: Readonly<Record<string, () => void>> = {
-  judul: () => ui.showTitle({ stationCount: stations.length, lineCount: lines.length, visited: 48, wins: 7, trips: 19, dailyDone: true }),
+  judul: () => ui.showTitle({ stationCount: stations.length, lineCount: lines.length, visited: 48, wins: 7, trips: 19, stamps: 12, dailyDone: true }),
   hp: () => phone(false), main: () => ui.showPlay(base), tunggu: () => ui.showPlay({ ...base, where: 'peron', waiting: true, primary: null, exhausted: true, stamina: 0.05, topView: true, muted: true, notice: 'Jalur ini telat sekitar 4 menit.' }),
   kereta: () => ui.showPlay(riding), hasil: () => ui.showResult(result), kalah: () => ui.showResult(result),
 };

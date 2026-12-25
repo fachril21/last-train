@@ -18,7 +18,8 @@ Buka `http://localhost:5173`. Tambah `?debug&seed=7` untuk mengulang perjalanan 
 | Lari | Shift | tarik analog melewati lingkaran |
 | Putar kamera | seret | seret dengan jempol kanan |
 | Naik / turun | E | tombol kuning |
-| Tunggu (waktu dipercepat) | T | Tunggu |
+| Menunggu | berdiri diam di peron yang benar, waktu dipercepat sendiri. T = percepat lagi | sama, tombol Percepat |
+| Melodi stasiun (saat menunggu) | Spasi atau klik panel | ketuk panel |
 | Pindah gerbong | A / D di kereta | panah di panel kereta |
 | HP / lihat dari atas | M / V | tombol kanan atas |
 
@@ -29,6 +30,7 @@ Buka `http://localhost:5173`. Tambah `?debug&seed=7` untuk mengulang perjalanan 
 - HP memberi sampai 3 rute. Perkiraannya aman, jadi bisa dikalahkan dengan lari, memilih gerbong dekat tangga, atau rute yang lebih berani.
 - Sebagian perjalanan kena gangguan. HP baru tahu 3 menit setelah pengumuman.
 - Mode: Perjalanan, Rute Harian, Kereta Terakhir, Tantang teman (lewat kode, tanpa server).
+- Saat menunggu: mainkan melodi khas stasiun itu. Ketukan yang pas mengisi Semangat (tenaga lari ekstra), dan satu putaran yang rapi (60% nada) memberi stempel stasiun. Ada 260 stempel.
 - Lawan: perkiraan HP, percobaan lu sebelumnya, dan teman.
 - Hasil: rute lu vs rute terbaik, dan di mana waktunya hilang.
 

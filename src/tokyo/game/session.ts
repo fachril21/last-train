@@ -2,8 +2,8 @@ import { hash } from '../core/rng.ts';
 import type { StationId } from '../types.ts';
 import { formatClock } from '../../core/time.ts';
 import { type Challenge, encodeChallenge } from '../core/challenge.ts';
-import type { City } from '../core/city.ts';
-import { type Input, type Journey, boardable, currentCall, nearestCar, startJourney, step, trainAt } from '../core/journey.ts';
+import { type City, nextDeparture } from '../core/city.ts';
+import { type Input, type Journey, boardable, canWait, currentCall, facingTrack, nearestCar, startJourney, step, trainAt } from '../core/journey.ts';
 import { type Leg, type Route, findRoute, BEST_PACE } from '../core/router.ts';
 import { lossesOf } from '../core/summary.ts';
 import { type Trip, type TripMode, createTrip, dailySeed } from '../core/trips.ts';
@@ -13,7 +13,7 @@ import { type GhostSample, readGhost, readProgress, saveGhost, saveProgress } fr
 import { type Opponent, legView, learnKey, marksOf, routeViews, tripCard } from './views.ts';
 
 export type Signal = 'naik' | 'turun' | 'pintu' | 'berangkat' | 'masuk' | 'gangguan' | 'gerbang' | 'kalah';
-const SAMPLE_REAL = 0.35, DEPART_CHIME = 14;
+const STILL_SECONDS = 1, SAMPLE_REAL = 0.35, DEPART_CHIME = 14;
 const PHONE_COLOR = '#f08a24', GHOST_COLOR = '#53d3e6', FRIEND_COLOR = '#e0568a';
 
 /** Satu perjalanan dari memilih rute sampai hasil. Tidak tahu apa-apa soal DOM atau three.js. */
@@ -24,6 +24,9 @@ export class Session {
   readonly opponents: readonly Opponent[];
   readonly ghost: readonly GhostSample[];
   started = false;
+  readonly stamps: StationId[] = []; // stempel baru di perjalanan ini
+  private still = 0;
+  private resting = false; // pemain memilih waktu normal; berlaku sampai ia berjalan lagi
   private samples: GhostSample[] = [];
   private lastSample = -1;
   private learned: string[] = [];
@@ -66,12 +69,41 @@ export class Session {
     return `${this.city.lines.find((l) => l.id === delay.lineId)!.name} terlambat ${Math.round(delay.seconds / 60)} menit`;
   }
 
-  advance(input: Input, dt: number): Signal[] {
-    const before = this.journey, after = step(this.city, this.trip, before, input, dt);
+  /** reading: HP terbuka. Waktu tidak pernah dipercepat selama pemain membaca. */
+  advance(input: Input, dt: number, reading = false): Signal[] {
+    const before = this.journey, after = step(this.city, this.trip, before, this.autoWait(input, dt, reading), dt);
     this.journey = after;
     this.sample(after);
     return this.signals(before, after);
   }
+
+  /** Berdiri diam di rel yang benar berarti menunggu: waktu dipercepat tanpa harus mencari tombol. */
+  private autoWait(input: Input, dt: number, reading: boolean): Input {
+    const j = this.journey;
+    if (reading) { this.still = 0; return j.waiting ? { ...input, action: 'rest' } : input; }
+    if (input.action === 'rest') this.resting = true;
+    else if (j.moving || j.ride || input.action === 'wait') this.resting = false;
+    if (this.resting || j.ride || j.moving || j.waiting || input.action || input.target || input.move.x || input.move.z) { this.still = 0; return input; }
+    this.still += dt;
+    if (this.still < STILL_SECONDS) return input;
+    this.still = 0;
+    return canWait(this.city, this.trip, j) && this.trainComing() ? { ...input, action: 'wait' } : input;
+  }
+
+  /** Di depan pemain ada rel yang disarankan, dan malam ini masih ada kereta di sana. */
+  private trainComing(): boolean {
+    const j = this.journey, id = facingTrack(this.city, j)?.id, stop = this.city.stopsAt.get(j.station)!.find((s) => s.way.id === id);
+    return stop !== undefined && id === this.guide().trackId && nextDeparture(stop, j.time, this.trip.delay) !== null;
+  }
+
+  /** Kereta di rel terdekat sedang membuka pintu, walau pemain belum di depan pintunya. */
+  doorsOpen(): boolean {
+    const j = this.journey, track = facingTrack(this.city, j), t = track && trainAt(this.city, j.station, track, j.time, this.trip.delay);
+    return t !== null && j.time >= t.arr && j.time < t.dep;
+  }
+
+  /** Jalur yang sedang ditunggu, untuk warna minigame. */
+  guideLine() { return facingTrack(this.city, this.journey)!.service.line; }
 
   private sample(j: Journey): void {
     if (j.real - this.lastSample < SAMPLE_REAL && j.phase !== 'arrived') return;
@@ -127,6 +159,7 @@ export class Session {
       arrive: j.time, target: trip.target, best: trip.best.arrive, mine: j.ridden.map((r) => legView(city, r.leg)), bestLegs: trip.best.legs.map((l) => legView(city, l)), losses: lossesOf(city, trip, j),
       shareText: this.shareText(won, lost), challengeCode: lost ? '' : encodeChallenge(city, { mode: trip.mode, seed: trip.seed, marks: j.marks, arrive: j.time }),
       visited: visited.length, totalStations: city.stations.size, learned: this.learned,
+      stamps: { total: readProgress().stamps.length, fresh: this.stamps.map((id) => { const s = city.stations.get(id)!; return { name: s.name, kanji: s.kanji }; }) },
     };
   }
 

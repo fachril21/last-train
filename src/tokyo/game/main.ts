@@ -8,12 +8,14 @@ import { platformAt } from '../core/plan.ts';
 import { LINES, STATIONS } from '../data/tokyo.ts';
 import { type Point, daylight } from '../types.ts';
 import { createUi } from '../ui/index.ts';
+import { createSongView } from '../ui/song.ts';
 import { createStickView } from '../ui/stick.ts';
 import type { Mode } from '../ui/model.ts';
 import { createCityView } from '../world/city/index.ts';
 import { createControls } from './controls.ts';
 import { type Signal, Session } from './session.ts';
 import { crowdAt } from './place.ts';
+import { SongPlayer } from './song-player.ts';
 import { Stage } from './stage.ts';
 import { readProgress } from './storage.ts';
 import { trainsNow } from './trains-map.ts';
@@ -37,15 +39,16 @@ const queue = (next: typeof pending) => { if (screen === 'main' && !phoneOpen) p
 const ui = createUi(root, { stations: STATIONS, lines: LINES }, {
   start: (mode, code) => begin(mode, code),
   chooseRoute, replan: () => { session?.replan(); showPhone(); }, openPhone: setPhone,
-  primary, wait: () => queue({ action: 'wait' }), changeCar: (car) => queue({ car }), toggleTop, mute: toggleMute,
+  primary, wait: () => queue({ action: 'wait' }), rest: () => queue({ action: 'rest' }), changeCar: (car) => queue({ car }), toggleTop, mute: toggleMute,
   retry: () => session && open(new Session(city, session.trip, session.mode, session.challenge)),
   next: () => begin(session?.mode === 'terakhir' ? 'terakhir' : 'perjalanan'), title: showTitle,
 });
+const song = new SongPlayer(createSongView(ui.songSlot, () => song.tap()), audio);
 const stickView = createStickView(root);
 let touch = matchMedia('(pointer: coarse)').matches;
 addEventListener('pointerdown', (e) => { touch ||= e.pointerType === 'touch'; }, { capture: true });
 const controls = createControls(canvas, () => session?.journey.ride != null, {
-  primary, wait: () => queue({ action: 'wait' }), phone: () => setPhone(!phoneOpen), top: toggleTop, car: (car) => queue({ car }),
+  primary, wait: () => queue({ action: 'wait' }), beat: () => { if (song.active) song.tap(); else queue({ action: 'wait' }); }, phone: () => setPhone(!phoneOpen), top: toggleTop, car: (car) => queue({ car }),
   escape: () => { if (phoneOpen && screen === 'main') setPhone(false); },
   drag: (dx, dy) => { if (screen === 'main') stage.view.drag(dx, dy); },
   tap: (x, y) => { const target = screen === 'main' && session ? stage.pick(session.journey, (x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2) : null; if (target) queue({ target }); },
@@ -61,11 +64,11 @@ function toggleMute(): void { muted = !muted; audio.setMuted(muted); }
 
 function showTitle(): void {
   screen = 'judul'; session = null; phoneOpen = false;
-  stage.reset(); controls.release();
+  song.stop(); stage.reset(); controls.release();
   cityView.focus(null); cityView.showRoute(null); cityView.setMarkers([]);
   ui.showPlay(null); ui.showResult(null); ui.showPhone(null);
   const p = readProgress();
-  ui.showTitle({ stationCount: city.stations.size, lineCount: LINES.length, visited: p.visited.length, wins: p.wins, trips: p.trips, dailyDone: p.daily === today() });
+  ui.showTitle({ stationCount: city.stations.size, lineCount: LINES.length, visited: p.visited.length, wins: p.wins, trips: p.trips, stamps: p.stamps.length, dailyDone: p.daily === today() });
 }
 
 function begin(mode: Mode, code?: string): void {
@@ -78,7 +81,7 @@ function begin(mode: Mode, code?: string): void {
 function open(next: Session): void {
   audio.unlock();
   session = next; screen = 'rencana'; phoneOpen = true; pending = {}; stored = 0;
-  topView = false; stage.setTop(false); stage.reset(); controls.release();
+  song.stop(); topView = false; stage.setTop(false); stage.reset(); controls.release();
   requestAnimationFrame(() => requestAnimationFrame(() => stage.prewarm(renderer))); // setelah layar HP tampil
   ui.showResult(null); ui.showPlay(null);
   cityView.focus([next.trip.from, next.trip.to]);
@@ -143,12 +146,13 @@ function play(dt: number): void {
     stored -= STEP;
     const { right, forward } = controls.axes(), riding = session.journey.ride !== null;
     const move = riding || phoneOpen ? { x: 0, z: 0 } : stage.view.toWorld(right, forward, topView);
-    const signals = session.advance({ move, run: controls.running(), ...pending }, STEP);
+    const signals = session.advance({ move, run: controls.running(), cheer: song.takeCheer(), ...pending }, STEP, phoneOpen);
     pending = {};
     signals.forEach(hear);
     if (session.journey.phase === 'arrived' || session.journey.phase === 'lost') finish();
   }
-  if (screen !== 'main') return;
+  if (screen !== 'main') { song.stop(); return; }
+  song.update(session, dt, phoneOpen);
   const { trip, journey: j } = session, s = session;
   stage.update(trip, j, s.guide(), () => departureRows(city, trip, j, 6), s.ghost, dt);
   const here = platformAt(city.plan(j.station), j.pos), crowd = crowdAt(city.stations.get(j.station)!.crowd, j.time);
@@ -192,6 +196,7 @@ renderer.setAnimationLoop(() => {
   if (screen === 'main') play(dt); else overview(dt);
   const walking = screen === 'main' && !phoneOpen && session !== null && !session.journey.ride;
   stickView.setVisible(touch && walking);
+  stickView.setQuiet(song.active);
   if (walking) stickView.setTired(session!.journey.exhausted);
   if (screen === 'main') renderer.render(stage.scene, stage.view.camera);
   else renderer.render(cityView.scene, cityView.camera);
@@ -199,4 +204,4 @@ renderer.setAnimationLoop(() => {
 
 resize();
 showTitle();
-if (debug) Object.assign(window, { kt: { get session() { return session; }, get screen() { return screen; }, get ratio() { return ratio; }, renderer, stage, city, queue, choose: chooseRoute, pathTo: (to: Point) => (session ? findPath(city.grid(session.journey.station), session.journey.pos, to) : []) } });
+if (debug) Object.assign(window, { kt: { get session() { return session; }, get screen() { return screen; }, get ratio() { return ratio; }, renderer, stage, city, song, queue, choose: chooseRoute, pathTo: (to: Point) => (session ? findPath(city.grid(session.journey.station), session.journey.pos, to) : []) } });

@@ -93,6 +93,40 @@ const steer = (page: Page) => page.evaluate(() => {
   return { right: (-c * x + s * z) / l, forward: (s * x + c * z) / l };
 });
 
+/** Taruh pemain di depan pintu yang ditunjuk panduan, dengan kereta masih lama. */
+const toPlatform = (page: Page) => page.evaluate(() => {
+  const { kt } = window as any, s = kt.session, id = s.guide().trackId, t = kt.city.plan(s.journey.station).platforms.flatMap((p: any) => p.tracks).find((x: any) => x.id === id);
+  s.journey = { ...s.journey, pos: t.doors[4], path: [] };
+});
+/** Mainkan satu putaran melodi: pencet tepat saat bulatan masuk lingkaran. */
+const playSong = (page: Page, how: 'spasi' | 'sentuh') => page.evaluate((how) => new Promise<number>((done) => {
+  const { kt } = window as any, hit = new Set<number>();
+  const press = () => { if (how === 'spasi') window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); else document.querySelector('.kt-song')!.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, cancelable: true })); };
+  const frame = () => {
+    const song = kt.song.song;
+    if (!song || song.round > 0) { done(hit.size); return; }
+    song.beats.forEach((b: any, i: number) => { if (!hit.has(i) && song.time >= b.at - 0.01) { hit.add(i); press(); } });
+    requestAnimationFrame(frame);
+  };
+  frame();
+}), how);
+
+test('menunggu di desktop: minigame muncul sendiri, spasi memainkan nada, dapat semangat dan stempel', async ({ page }) => {
+  const errors = await open(page, 'seed=7');
+  await page.getByRole('button', { name: /Perjalanan/ }).click();
+  await page.evaluate(() => (window as any).kt.choose('0'));
+  await toPlatform(page);
+  await expect(page.locator('.kt-song')).toBeVisible();
+  await page.waitForTimeout(1700);
+  await shot(page, '8-melodi');
+  expect(await playSong(page, 'spasi')).toBeGreaterThan(5);
+  await shot(page, '8-stempel');
+  await expect(page.locator('.kt-actions')).toContainText('Semangat +');
+  await page.keyboard.down('KeyS'); await page.waitForTimeout(250); await page.keyboard.up('KeyS');
+  await expect(page.locator('.kt-song')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test.describe('HP', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -154,6 +188,36 @@ test.describe('HP', () => {
     expect(errors).toEqual([]);
   });
 
+  test('menunggu di HP: panel melodi bisa disentuh dan tidak menutupi analog', async ({ page }) => {
+    const errors = await open(page, 'seed=7');
+    await page.getByRole('button', { name: /Perjalanan/ }).tap();
+    await page.getByRole('button', { name: 'Berangkat' }).tap();
+    await toPlatform(page);
+    const panel = page.locator('.kt-song');
+    await expect(panel).toBeVisible();
+    const box = (await panel.boundingBox())!, stick = (await page.locator('.kt-stick-base').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(stick.y);
+    // Satu jari di analog, jari lain mengetuk panel: dihitung sekali.
+    const finger = await fingers(page), hold = { ...THUMB, y: 740, id: 1 }, tap = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 };
+    await page.evaluate(() => { const { song } = (window as any).kt, real = song.tap.bind(song); (window as any).taps = 0; song.tap = () => { (window as any).taps++; real(); }; });
+    await finger('touchStart', hold); await finger('touchStart', hold, tap); await finger('touchEnd', tap); await finger('touchEnd');
+    expect(await page.evaluate(() => (window as any).taps)).toBe(1);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator('.kt-song-ring')).toHaveAttribute('data-hit', '');
+    await page.waitForTimeout(700);
+    await shot(page, 'm6-melodi');
+    await playSong(page, 'sentuh');
+    await expect(page.locator('.kt-actions')).toContainText('Semangat +');
+    await shot(page, 'm6-stempel');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForTimeout(300);
+    await shot(page, 'm6-mendatar');
+    const bar = (await page.locator('.kt-actions').boundingBox())!;
+    expect(bar.x + bar.width).toBeLessThanOrEqual(844);
+    expect(bar.y + bar.height).toBeLessThanOrEqual(390);
+    expect(errors).toEqual([]);
+  });
+
   test('perjalanan penuh hanya dengan analog dan tombol', async ({ page }) => {
     test.setTimeout(260_000);
     const errors = await open(page, 'seed=15'), touch = await fingers(page);
@@ -161,10 +225,13 @@ test.describe('HP', () => {
     await page.getByRole('button', { name: /Perjalanan/ }).tap();
     await shot(page, 'm2-hp');
     await page.getByRole('button', { name: 'Berangkat' }).tap();
-    let held = false, shots = 0;
+    let held = false, shots = 0, stuck = 0;
     await expect(async () => {
       const dir = await steer(page);
       if (dir) {
+        // Seperti orang: kalau karakter tidak bergerak (sentuhan kena panel), angkat jari dan sentuh lagi.
+        stuck = held && !(await page.evaluate(() => (window as any).kt.session.journey.moving)) ? stuck + 1 : 0;
+        if (stuck > 8) { await touch('touchEnd'); held = false; stuck = 0; }
         if (!held) { await touch('touchStart', { ...THUMB, id: 1 }); held = true; }
         await touch('touchMove', { x: THUMB.x + dir.right * FAR, y: THUMB.y - dir.forward * FAR, id: 1 });
       } else {

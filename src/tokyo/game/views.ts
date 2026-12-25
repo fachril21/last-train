@@ -57,9 +57,9 @@ export function playView(city: City, trip: Trip, j: Journey, x: PlayExtra): Play
   const here = city.stations.get(j.ride ? currentCall(trip, j.ride).station : j.station)!;
   return {
     trip: tripCard(city, trip, x.mode), time: j.time, target: trip.target, place: here.name, placeKanji: here.kanji,
-    where: j.ride ? 'kereta' : platformAt(city.plan(j.station), j.pos) ? 'peron' : 'aula', step: x.guide.step, speed: timeScale(trip, j), stamina: j.stamina, exhausted: j.exhausted,
+    where: j.ride ? 'kereta' : platformAt(city.plan(j.station), j.pos) ? 'peron' : 'aula', step: x.guide.step, speed: timeScale(trip, j), stamina: j.stamina, spirit: j.spirit, exhausted: j.exhausted,
     primary: primaryOf(city, trip, j, boardable(city, trip, j) !== null)?.label ?? null, canWait: canWait(city, trip, j), waiting: j.waiting,
-    riding: j.ride ? ridingView(city, trip, j, x) : null, departures: j.ride ? [] : departureRows(city, trip, j, 6), notice: x.notice,
+    riding: j.ride ? ridingView(city, trip, j, x) : null, notice: x.notice,
     rivals: x.opponents.map((o) => rivalView(city, o, j.time)), topView: x.topView, muted: x.muted,
   };
 }

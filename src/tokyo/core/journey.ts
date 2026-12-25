@@ -6,9 +6,10 @@ import { ANY_PACE, type Leg, type Origin, findRoute } from './router.ts';
 import type { Trip } from './trips.ts';
 
 export const WALK_SPEED = 3.4, RUN_SPEED = 6, STAMINA_SECONDS = 6, STAMINA_RECOVERY = 10;
+const WAIT_SECONDS = 10; // menunggu selama apa pun terasa kira-kira selama ini
 const START_INSIDE = 7; // cukup jauh dari gerbang supaya kamera tidak terhalang papan
 export const DOOR_RANGE = 1.5, APPROACH = 25; // detik game kereta terlihat sebelum dan sesudah berhenti
-export const SCALE = { normal: 5, wait: 30, ride: 26, rideLast: 20, doors: 14 } as const;
+export const SCALE = { normal: 5, wait: 14, waitMax: 80, skip: 80, ride: 26, rideLast: 20, doors: 14 } as const;
 const LATE_NIGHT = 23 * 3600; // sebelum ini selalu masih ada kereta
 const HOPELESS_CHECK = 30; // detik game antar-pemeriksaan "masih bisa pulang?"
 
@@ -19,18 +20,20 @@ export interface Mark { readonly time: number; readonly station: StationId }
 export interface Journey {
   readonly phase: 'station' | 'riding' | 'arrived' | 'lost';
   readonly time: number; readonly real: number; readonly station: StationId; readonly pos: Point; readonly path: readonly Point[];
-  readonly stamina: number; readonly exhausted: boolean; readonly running: boolean; readonly moving: boolean; readonly waiting: boolean;
+  readonly stamina: number; readonly exhausted: boolean; readonly running: boolean; readonly moving: boolean; readonly waiting: boolean; readonly waitRate: number;
+  readonly spirit: number; // tenaga lari tambahan dari minigame menunggu, 0..1
   readonly ride: Ride | null; readonly ridden: readonly Ridden[]; readonly marks: readonly Mark[];
   readonly platformSince: number | null; readonly checked: number;
 }
-export interface Input { readonly move: Point; readonly run: boolean; readonly target?: Point; readonly action?: 'board' | 'alight' | 'wait'; readonly car?: 1 | -1 }
+/** wait: percepat waktu (sekali lagi = lebih cepat). rest: kembali ke waktu normal. */
+export interface Input { readonly move: Point; readonly run: boolean; readonly target?: Point; readonly action?: 'board' | 'alight' | 'wait' | 'rest'; readonly car?: 1 | -1; readonly cheer?: number }
 export const IDLE: Input = { move: { x: 0, z: 0 }, run: false };
 
 export function startJourney(city: City, trip: Trip): Journey {
   const plan = city.plan(trip.from);
   return {
     phase: 'station', time: trip.start, real: 0, station: trip.from, pos: { x: plan.gates.barat + START_INSIDE, z: 7.5 }, path: [], stamina: 1, exhausted: false, running: false, moving: false,
-    waiting: false, ride: null, ridden: [], marks: [{ time: trip.start, station: trip.from }], platformSince: null, checked: trip.start,
+    waiting: false, waitRate: SCALE.wait, spirit: 0, ride: null, ridden: [], marks: [{ time: trip.start, station: trip.from }], platformSince: null, checked: trip.start,
   };
 }
 
@@ -69,6 +72,13 @@ export function canWait(city: City, trip: Trip, j: Journey): boolean {
   return !train || j.time >= train.dep;
 }
 
+/** Makin lama menunggunya, makin cepat waktunya berjalan. */
+function waitRate(city: City, trip: Trip, j: Journey): number {
+  const track = facingTrack(city, j), stop = track && city.stopsAt.get(j.station)!.find((s) => s.way.id === track.id);
+  const next = stop ? nextDeparture(stop, j.time, trip.delay) : null;
+  return next ? Math.min(SCALE.waitMax, Math.max(SCALE.wait, (next.arr - APPROACH - j.time) / WAIT_SECONDS)) : SCALE.wait;
+}
+
 export function currentCall(trip: Trip, ride: Ride): Departure {
   const call = callOf(ride.way, ride.run, ride.index, trip.delay);
   if (!call) throw new Error(`Kereta hilang: ${ride.way.id}#${ride.run}`);
@@ -76,7 +86,7 @@ export function currentCall(trip: Trip, ride: Ride): Departure {
 }
 
 export function timeScale(trip: Trip, j: Journey): number {
-  if (j.phase !== 'riding' || !j.ride) return j.waiting ? SCALE.wait : SCALE.normal;
+  if (j.phase !== 'riding' || !j.ride) return j.waiting ? j.waitRate : SCALE.normal;
   const call = currentCall(trip, j.ride), coming = callOf(j.ride.way, j.ride.run, j.ride.index + 1, trip.delay);
   if (j.time < call.dep) return SCALE.doors;
   // Keluar dan masuk stasiun diperlambat supaya kelihatan.
@@ -141,14 +151,16 @@ function walk(city: City, trip: Trip, j: Journey, input: Input, dt: number): Jou
   const grid = city.grid(j.station), manual = Math.hypot(input.move.x, input.move.z) > 0.01;
   const path = manual ? [] : input.target ? findPath(grid, j.pos, input.target) : j.path;
   const moving = manual || path.length > 0;
-  const waiting = !moving && canWait(city, trip, j) && (input.action === 'wait' ? !j.waiting : j.waiting);
+  const asked = input.action === 'wait', waiting = !moving && input.action !== 'rest' && (asked || j.waiting) && canWait(city, trip, j);
+  const rate = !waiting || !asked ? j.waitRate : j.waiting ? SCALE.skip : waitRate(city, trip, j); // minta lagi saat menunggu = percepat
   const running = input.run && moving && !j.exhausted;
-  const stamina = running ? Math.max(0, j.stamina - dt / STAMINA_SECONDS) : Math.min(1, j.stamina + dt / STAMINA_RECOVERY);
+  const effort = running ? dt / STAMINA_SECONDS : 0, spirit = Math.min(1, j.spirit + Math.max(0, input.cheer ?? 0)), spent = Math.min(spirit, effort);
+  const stamina = running ? Math.max(0, j.stamina - (effort - spent)) : Math.min(1, j.stamina + dt / STAMINA_RECOVERY);
   const reach = (running ? RUN_SPEED : WALK_SPEED) * dt;
   const moved = manual ? { pos: slide(grid, j.pos, input.move.x * reach, input.move.z * reach), path } : follow(j.pos, path, reach);
   const onPlatform = platformAt(city.plan(j.station), moved.pos) !== null;
   const next: Journey = {
-    ...j, ...moved, stamina, exhausted: stamina === 0 || (j.exhausted && stamina < 0.3), running, moving, waiting,
+    ...j, ...moved, stamina, exhausted: stamina === 0 || (j.exhausted && stamina < 0.3), running, moving, waiting, waitRate: rate, spirit: spirit - spent,
     platformSince: onPlatform ? j.platformSince ?? j.time : null,
   };
   return isOut(city, trip, next) ? { ...next, phase: 'arrived' } : next;

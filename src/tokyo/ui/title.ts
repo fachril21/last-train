@@ -68,7 +68,7 @@ export function createTitle(actions: Actions): TitleScreen {
     update(v) {
       toggle(false);
       facts.replaceChildren(h('b', {}, String(v.stationCount)), ' stasiun ', h('b', {}, String(v.lineCount)), ' jalur');
-      setText(progress, v.trips > 0 ? `${v.visited} stasiun dikunjungi, menang ${v.wins} dari ${v.trips} perjalanan` : 'Semuanya bisa didatangi');
+      setText(progress, v.trips > 0 ? `${v.visited} stasiun dikunjungi, ${v.stamps} stempel, menang ${v.wins} dari ${v.trips} perjalanan` : 'Semuanya bisa didatangi');
       setText(daily, v.dailyDone ? 'Hari ini sudah. Boleh ulang' : 'Satu rute, sama buat semua');
     },
     focus: () => main.focus({ preventScroll: true }),
