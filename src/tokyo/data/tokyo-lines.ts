@@ -32,7 +32,7 @@ const SURFACE: readonly Line[] = [
     rapid(9, 'shibuya naka-meguro jiyugaoka den-en-chofu musashi-kosugi')),
   line('kayu-manis', 'Q', 'Jalur Kayu Manis', '#9a6a12', 'silang', 5,
     `shibuya ikejiri-ohashi sangen-jaya komazawa-daigaku sakura-shimmachi yoga futako-tamagawa`,
-    rapid(10, 'shibuya sangen-jaya futako-tamagawa')),
+    { ...rapid(10, 'shibuya sangen-jaya futako-tamagawa'), ...under }), // aslinya memang bawah tanah, kecuali di ujungnya
   line('senja', 'V', 'Jalur Senja', '#e03131', 'ganda', 5,
     `shinjuku minami-shinjuku sangubashi yoyogi-hachiman yoyogi-uehara higashi-kitazawa shimo-kitazawa setagaya-daita umegaoka gotokuji
      kyodo chitose-funabashi soshigaya-okura seijo-gakuenmae`,

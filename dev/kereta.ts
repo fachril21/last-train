@@ -14,7 +14,7 @@ scene.add(new THREE.HemisphereLight(sky.top.clone().lerp(new THREE.Color(0xfffff
 const sun = new THREE.DirectionalLight(sky.sun, sky.sunIntensity); sun.position.set(6, 10, -5); scene.add(sun);
 
 const train = createTrainView({ color: get('warna', '#1fa67a'), letter: get('huruf', 'KT'), kind, underground, seed: 7 });
-train.setDestination('Ikebukuro'); train.setNextStop('Berikutnya: Shinjuku-sanchome'); train.setPassengers(density); train.setHeadlight(1);
+train.setDestination('Ikebukuro'); train.setNextStop('Berikutnya: Shinjuku-sanchome'); train.setPassengers([density, density, density, density]); train.setHeadlight(1);
 scene.add(train.group);
 const ride = createRideView(); scene.add(ride.group);
 const cams: Record<string, [number, number, number, number, number, number]> = {

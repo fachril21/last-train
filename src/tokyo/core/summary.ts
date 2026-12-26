@@ -1,5 +1,6 @@
-import type { City } from './city.ts';
-import { type Journey, nearestCar } from './journey.ts';
+import { type City, callOf } from './city.ts';
+import { isFull, loadsOf } from './kepadatan.ts';
+import { type Journey, goalAt, nearestCar } from './journey.ts';
 import type { Trip } from './trips.ts';
 
 export interface Loss { readonly text: string; readonly minutes: number }
@@ -10,9 +11,12 @@ const MAX_LOSSES = 3;
 export function lossesOf(city: City, trip: Trip, j: Journey): Loss[] {
   const name = (id: string) => city.stations.get(id)!.name;
   const waits = j.ridden.map(({ leg, reachedPlatform }) => ({ seconds: leg.dep - reachedPlatform, text: `Nunggu kereta di ${name(leg.from)}` })).filter((w) => w.seconds >= LONG_WAIT);
+  const legs = j.ridden.map((r) => r.leg);
   const cars = j.ridden.flatMap(({ leg, car }) => {
-    const best = nearestCar(city, leg.to, leg.way.service.id);
-    const off = best === null ? 0 : Math.abs(best - car);
+    const best = nearestCar(city, leg.to, leg.way.service.id, goalAt(city, trip, legs, leg.to));
+    // Gerbong yang penuh saat naik bukan salah pemain.
+    const full = best !== null && isFull(loadsOf(city, callOf(leg.way, leg.run, leg.fromIndex, trip.delay)!)[best]!);
+    const off = best === null || full ? 0 : Math.abs(best - car);
     return off ? [{ seconds: off * CAR_SECONDS, text: `Turun dari gerbong ${car + 1} di ${name(leg.to)}, padahal tangganya dekat gerbong ${best! + 1}` }] : [];
   });
   const onDelayed = trip.delay && j.ridden.some(({ leg }) => leg.way.service.line.id === trip.delay!.lineId && leg.arr >= trip.delay!.from);

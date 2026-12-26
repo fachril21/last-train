@@ -132,6 +132,7 @@ export class Fx {
   private readonly col: number[] = [];
   private readonly uvs: number[] = [];
   private readonly idx: number[] = [];
+  get empty(): boolean { return this.idx.length === 0; }
   private add(p: readonly number[], c: readonly number[]): void {
     const n = this.pos.length / 3;
     this.pos.push(...p);

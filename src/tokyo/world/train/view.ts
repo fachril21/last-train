@@ -15,10 +15,8 @@ import { buildRoof, buildShell, windowHoles } from './shell.ts';
 export interface TrainOptions { color: string; letter: string; kind: Kind; underground: boolean; seed: number }
 export interface TrainView {
   group: THREE.Group; setDoors(open: number, side: 1 | -1): void; setDestination(text: string): void; setInside(on: boolean): void;
-  setPassengers(density: number): void; setHeadlight(dir: 1 | -1): void; setNextStop(text: string): void; dispose(): void;
+  setPassengers(loads: readonly number[]): void; setHeadlight(dir: 1 | -1): void; setNextStop(text: string): void; dispose(): void;
 }
-/** Dari luar cukup sebagian penumpang yang digambar. */
-const OUTSIDE_CROWD = 0.55;
 
 function buildWindows(): Mesher {
   const m = new Mesher(), white = { color: 0xffffff };
@@ -62,13 +60,13 @@ export function createTrainView(o: TrainOptions): TrainView {
   group.add(doors.leaves, doors.glass, ...people.meshes);
 
   const open = { east: 0, west: 0 };
-  let inside = false, density = 0.4;
+  let inside = false, loads: readonly number[] = Array<number>(CARS).fill(0.4);
   const refresh = () => {
     shell.visible = roof.visible = outerInfo.visible = halo.visible = !inside;
     detail.visible = innerInfo.visible = inside || open.east + open.west > 0;
     ads.visible = inside;
     doors.leaves.geometry = inside ? leafInner : leaf;
-    people.show(inside ? density : density * OUTSIDE_CROWD);
+    people.show(loads, inside);
   };
   refresh();
   return {
@@ -79,7 +77,7 @@ export function createTrainView(o: TrainOptions): TrainView {
     },
     setDestination: info.destination,
     setInside(on) { inside = on; refresh(); },
-    setPassengers(value) { density = value; refresh(); },
+    setPassengers(value) { loads = value; people.show(loads, inside); },
     setHeadlight(dir) { lamps.uniforms.uDir!.value = dir; },
     setNextStop: info.next,
     dispose() {

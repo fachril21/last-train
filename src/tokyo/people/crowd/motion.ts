@@ -1,4 +1,5 @@
 import { type Grid, heightAt, isOpen } from '../../core/plan.ts';
+import type { StationPlan } from '../../types.ts';
 import { stepLength } from '../gait.ts';
 import { type People, Stage } from './state.ts';
 
@@ -14,7 +15,7 @@ export class Mover {
   private readonly link: Int16Array;
   private pushX = 0;
   private pushZ = 0;
-  constructor(private readonly p: People, private readonly grid: Grid) {
+  constructor(private readonly p: People, private readonly grid: Grid, private readonly plan: StationPlan) {
     this.head = new Int16Array(grid.cols * grid.rows).fill(-1);
     this.link = new Int16Array(p.count).fill(-1);
   }
@@ -72,7 +73,7 @@ export class Mover {
     const { p, grid } = this, x = p.x[i]!, z = p.z[i]!, nx = x + p.vx[i]! * dt, nz = z + p.vz[i]! * dt;
     if (canStand(grid, nx, z)) p.x[i] = nx; else p.vx[i] = 0;
     if (canStand(grid, p.x[i]!, nz)) p.z[i] = nz; else p.vz[i] = 0;
-    p.y[i] = heightAt(p.z[i]!);
+    p.y[i] = heightAt(this.plan, p.z[i]!);
     return Math.hypot(p.x[i]! - x, p.z[i]! - z);
   }
 

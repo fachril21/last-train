@@ -62,7 +62,7 @@ export function createTitle(actions: Actions): TitleScreen {
     h('header', { class: 'kt-name' }, h('span', { lang: 'ja', 'aria-hidden': 'true' }, '終電'),
       h('h1', {}, 'Kereta ', h('br'), 'Terakhir'), h('p', {}, 'HP lu bilang sampai jam sekian. ', h('b', {}, 'Buktikan lu bisa lebih cepat.'))),
     h('div', { class: 'kt-counts' }, facts, progress),
-    h('div', { class: 'kt-board' }, modes, code.form, h('p', { class: 'kt-credit' }, 'Suara: Kokoro-82M oleh hexgrad (Apache 2.0). Suara jf_tebukuro memakai data ', h('a', { href: 'https://github.com/koniwa/koniwa/blob/master/source/tnc/tnc__tebukurowokaini.txt', target: '_blank', rel: 'noopener' }, 'Koniwa'), ' (CC BY).')));
+    h('div', { class: 'kt-board' }, modes, code.form, h('p', { class: 'kt-credit' }, 'Suara: Kokoro-82M oleh hexgrad (Apache 2.0). Suara jf_tebukuro memakai data ', h('a', { href: 'https://github.com/koniwa/koniwa/blob/master/source/tnc/tnc__tebukurowokaini.txt', target: '_blank', rel: 'noopener' }, 'Koniwa'), ' (CC BY). Jumlah penumpang: 国土交通省 ', h('a', { href: 'https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html', target: '_blank', rel: 'noopener' }, '国土数値情報'), ' 2024 (CC BY 4.0), diolah.')));
   return {
     el,
     update(v) {

@@ -30,3 +30,4 @@
 @media (pointer: coarse) { .kt-play:not([data-riding]) .kt-stamina { flex-basis: auto; justify-items: end; } .kt-play:not([data-riding]) :is(.kt-stamina i, .kt-spirit) { width: 140px; } .kt-song-hint kbd { display: none; } }
 .kt-bottom:has(.kt-song:not([hidden])) .kt-actions { min-height: 106px; align-content: flex-start; }
 @media (max-height: 480px) and (min-width: 641px) { .kt-song-slot { flex: 1; width: auto; min-width: 0; } .kt-bottom:has(.kt-song:not([hidden])) .kt-actions { flex: none; } }
+@media (pointer: coarse) { .kt-bottom:has(.kt-song:not([hidden])) .kt-actions { min-height: 132px; } }

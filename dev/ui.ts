@@ -98,7 +98,7 @@ const calls: string[] = [];
 const log = (name: string) => (...args: readonly unknown[]) => { calls.push([name, ...args].join(':')); };
 const actions = Object.fromEntries(['start', 'chooseRoute', 'replan', 'openPhone', 'primary', 'wait', 'changeCar', 'run', 'toggleTop', 'mute', 'retry', 'next', 'title'].map((n) => [n, log(n)])) as unknown as Actions;
 const ui = createUi(document.querySelector<HTMLElement>('#app')!, { stations, lines }, actions);
-const phone = (playing: boolean) => ui.showPhone({ trip, time: T0, hereId: here.id, routes, chosen: playing ? 'a' : null, firstTime: !playing, help: params.has('bantu') });
+const phone = (playing: boolean) => ui.showPhone({ trip, time: T0, hereId: here.id, routes, chosen: playing ? 'a' : null, firstTime: !playing, mood: "Jam berangkat kerja: kereta ke pusat kota penuh.", help: params.has('bantu') });
 const screens: Readonly<Record<string, () => void>> = {
   judul: () => ui.showTitle({ stationCount: stations.length, lineCount: lines.length, visited: 48, wins: 7, trips: 19, stamps: 12, dailyDone: true }),
   hp: () => phone(false), main: () => ui.showPlay(base), tunggu: () => ui.showPlay({ ...base, where: 'peron', waiting: true, primary: null, exhausted: true, stamina: 0.05, topView: true, muted: true, notice: 'Jalur ini telat sekitar 4 menit.' }),

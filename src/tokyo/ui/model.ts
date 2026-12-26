@@ -1,10 +1,10 @@
-import type { ExitSide, Kind, Line, Station, StationId } from '../types.ts';
+import type { Kind, Line, Station, StationId } from '../types.ts';
 
 /** Data siap tampil. UI tidak menghitung aturan game, hanya menggambar ini dan memanggil Actions. */
 export interface LegView { readonly lineId: string; readonly letter: string; readonly lineName: string; readonly color: string; readonly kind: Kind; readonly toward: string; readonly from: string; readonly to: string; readonly stopIds: readonly StationId[]; readonly dep: number; readonly arr: number; readonly trackNumber: number }
 export interface RouteView { readonly id: string; readonly arrive: number; readonly minutes: number; readonly transfers: number; readonly walkMinutes: number; readonly fare: number; readonly tags: readonly string[]; readonly legs: readonly LegView[]; readonly warning: string | null }
 export type Mode = 'perjalanan' | 'harian' | 'terakhir' | 'tantangan';
-export interface TripCard { readonly mode: Mode; readonly from: Station; readonly to: Station; readonly start: number; readonly exit: ExitSide; readonly deadline: number | null } // deadline: paling telat berangkat menurut HP
+export interface TripCard { readonly mode: Mode; readonly from: Station; readonly to: Station; readonly start: number; readonly exit: string; readonly deadline: number | null } // deadline: paling telat berangkat menurut HP
 export interface Rival { readonly id: string; readonly label: string; readonly color: string; readonly stationName: string; readonly status: string }
 export interface Step { readonly text: string; readonly detail: string; readonly color: string | null; readonly letter: string | null } // satu petunjuk: apa yang dilakukan sekarang
 export interface PlayView {
@@ -36,7 +36,7 @@ export interface Ui {
   readonly songSlot: HTMLElement; // tempat minigame menunggu di HUD
   showTitle(v: TitleView): void;
   /** HP: layar pilih rute + peta seluruh jaringan. phoneOpen dipakai juga saat bermain. */
-  showPhone(v: { trip: TripCard; time: number; hereId: StationId; routes: readonly RouteView[]; chosen: string | null; firstTime: boolean; help: boolean } | null): void;
+  showPhone(v: { trip: TripCard; time: number; hereId: StationId; routes: readonly RouteView[]; chosen: string | null; firstTime: boolean; help: boolean; mood: string } | null): void;
   showPlay(v: PlayView | null): void; // dipanggil ~10x per detik; hanya sentuh DOM yang berubah
   showResult(v: ResultView | null): void;
   toast(text: string): void;

@@ -1,6 +1,6 @@
 # Rencana M1c: perjalanan yang terasa nyata
 
-Status: rencana, belum dikerjakan. Dasarnya masukan main 26 Desember 2026 dan pengecekan kode di commit `b7e70f4`.
+Status: tahap 1, 2, 4a, dan 5 selesai (commit `530bf31`). Sisanya direncanakan ulang di [Ronde 2](#ronde-2-jam-sibuk-bentuk-stasiun-tangga-ditutup), yang menggantikan tahap 3, 4b, dan 4c di bawah.
 
 ## Penyebab yang ditemukan
 
@@ -77,3 +77,129 @@ Usulan: mulai dari suara bawaan perangkat. Kalimatnya sama, jadi nanti tinggal g
 1 → 2 → 3 → 4a → 4b → 4c → 5. Tiap tahap selesai kalau tes logika, tes browser (desktop dan sentuh), serta build lolos, dan bisa langsung dimainkan.
 
 Tidak dikerjakan sekarang: jarak antarkereta yang berubah menurut jam, bentuk stasiun yang meniru aslinya, dan minigame di dalam kereta.
+
+---
+
+# Ronde 2: jam sibuk, bentuk stasiun, tangga ditutup
+
+Status: A, B, dan C selesai dikerjakan (26 Desember 2026), dengan beda berikut dari rencana:
+- Ukuran memakai data resmi MLIT tahun 2024 (CC BY 4.0). Versi sampai 2022 berlisensi nonkomersial, jadi tidak dipakai.
+- Shibuya punya penumpang lebih banyak dari Shinjuku di data itu, karena penumpang kereta tembusan ikut dihitung. Shinjuku tetap dibuat paling besar: tiga aula dan 18 peron.
+- Ciri khas ditulis untuk sekitar 20 stasiun, bukan 40. Isinya jumlah aula, nama pintu, dan jarak antarperon.
+- Satu jalur Tokyo yang sangat jauh tidak dibuat, karena jalurnya tidak ada di game.
+- Dalam satu sayap semua peron sama dalamnya, mengikuti jalur yang paling dalam.
+
+## Yang ditemukan di kode
+
+- **Tiap peron cuma punya satu tangga.** Menutupnya membuat peron tidak bisa dicapai. Jadi bentuk stasiun dikerjakan sebelum tangga ditutup.
+- Tinggi lantai dihitung hanya dari posisi maju-mundur (`heightAt(z)`), dan sekitar 20 berkas bergantung padanya. Bentuk baru dipilih yang tetap cocok dengan aturan itu, supaya tidak menulis ulang semuanya.
+- Waktu jalan yang dipakai HP dan rute terbaik (`walkSeconds`) mengandaikan bentuk lama. Harus ikut denah sebenarnya, kalau tidak perkiraan HP jadi salah.
+- Dari 120 perjalanan contoh, hampir separuh mulai siang hari. Pagi sibuk 20%, sore sibuk 16%.
+- Penumpang di kereta sudah bisa diatur, tapi satu angka untuk semua gerbong dan paling banyak 84 orang berdiri.
+
+## A. Jam sibuk dan kereta penuh (sedang, tidak bergantung pada yang lain)
+
+1. **Rumus kepadatan** (`core/kepadatan.ts`): dari jam, arah terhadap pusat kota, ramainya stasiun, dan nomor kereta. Pagi penuh ke arah pusat, sore penuh ke arah luar, siang lenggang. Selalu sama untuk kereta yang sama, jadi Rute Harian dan Tantang teman adil.
+2. **Per gerbong:** yang dekat tangga paling penuh.
+3. **Aturan naik:** gerbong penuh tidak bisa dinaiki. Tombolnya berubah jadi "Penuh, coba gerbong lain". Kalau semua gerbong penuh, tunggu kereta berikutnya. Paling banyak dua kereta penuh berturut-turut.
+4. **Terlihat:** gerbong penuh berdesakan dan kelihatan dari jendela sebelum berhenti, antrean di pintu lebih panjang, yang turun didahulukan.
+5. **HP tidak tahu kereta penuh.** Rute terbaik tahu, jadi pemain yang paham jam dan arah bisa menang.
+6. **Jam mulai:** pagi sibuk 30%, siang 25%, sore sibuk 30%, malam 15%. Layar HP menyebut keadaannya, misalnya "Jam berangkat kerja, kereta ke pusat penuh".
+
+## B. Bentuk stasiun mengikuti aslinya (besar, paling berisiko)
+
+Prinsipnya: bentuk, ukuran, dan letak stasiun datang dari stasiun aslinya, bukan dari acakan. Bukan tiruan persis: denah dalamnya tetap dirakit, tapi yang bikin stasiun itu khas harus terasa.
+
+### Keadaan sekarang
+
+| | Di game sekarang | Aslinya |
+|---|---|---|
+| Stasiun yang semua jalurnya bawah tanah | 129, tapi aulanya berjendela ke kota | Aula juga di bawah tanah, keluar lewat tangga ke jalan |
+| Stasiun permukaan saja / campuran | 99 / 32, semuanya aula di atas peron | Sebagian aula di atas rel, sebagian rel layang di atas aula |
+| Shinjuku dan Shibuya | Ukurannya sama persis (9 peron, lebar 124 m) | Shinjuku lebih besar |
+| Ikebukuro | 7 peron, lebar 92 m | Lebih kecil dari Shinjuku: [penumpang JR 499 ribu lawan 667 ribu per hari](https://tabi-mag.jp/yamanote2025rank/) |
+
+### B1. Kartu stasiun
+
+Tiap stasiun dapat data baru: letak (bawah tanah, aula di atas rel, layang, atau campuran), ukuran, kedalaman tiap jalur, jumlah aula, dan nama pintu keluar.
+
+- **Semua 260 stasiun:** letak dan ukuran.
+- **Sekitar 40 stasiun terkenal:** ciri khasnya ditulis satu per satu.
+
+| Stasiun | Ciri khas yang ditiru |
+|---|---|
+| Shinjuku | Paling besar. Aula terbanyak, transit paling jauh. |
+| Ikebukuro | Besar tapi di bawah Shinjuku. Jalur Seibu ada di pintu timur dan jalur Tobu di pintu barat, kebalikan dari arti namanya. |
+| Shibuya | Bertumpuk ke atas dan ke bawah: satu jalur di lantai tinggi, jalur lain sangat dalam. |
+| Tokyo | Pintu Marunouchi dan Yaesu, dan satu jalur yang jauh sekali dari aula utama. |
+| Otemachi | Lima jalur, semuanya bawah tanah, disambung lorong panjang. |
+| Nippori, Shinagawa | Aula di atas rel. |
+| Akihabara, Yurakucho | Rel layang di atas aula. |
+| Stasiun jalur Oedo | Sangat dalam. |
+
+Nama jalur di game tetap karangan. Yang ditiru letaknya, bukan mereknya.
+
+### B2. Bentuk yang dibangun
+
+| Bentuk | Dipakai untuk | Rasanya |
+|---|---|---|
+| **Bawah tanah penuh** | 129 stasiun | Aula tanpa jendela, plafon rendah, lorong, tangga keluar ke cahaya jalan |
+| **Aula di atas rel** | stasiun permukaan biasa | Seperti sekarang |
+| **Layang** | stasiun yang relnya di jembatan | Aula di lantai jalan, naik ke peron |
+| **Campuran** | 32 stasiun | Jalur atas dan bawah tanah di sisi berbeda, kedalamannya beda |
+
+Ditambah tiga pengatur yang berlaku untuk semua bentuk:
+- **Ukuran** dari jumlah penumpang: lebar aula, jumlah toko, panjang lorong, dan ramainya. Shinjuku > Ikebukuro > Ueno > Mejiro.
+- **Jumlah aula:** satu, dua, atau tiga. Stasiun besar punya tangga di kedua ujung peron, dan tiap aula punya pintu keluar sendiri.
+- **Kedalaman** per jalur: dangkal, biasa, dalam, sangat dalam.
+
+Nomor peron tidak selalu urut dari kiri, tapi papan selalu benar.
+
+### B3. Yang ikut berubah
+
+- `walkSeconds` dihitung dari jalur jalan sebenarnya, supaya perkiraan HP benar di stasiun besar.
+- Gerbong terdekat tergantung aula yang dituju.
+- Kamera, kerumunan, papan, pemandangan sekitar, dan sambungan dari dalam kereta harus mengenal bentuk baru.
+- Tes di 260 stasiun: semua pintu dan gerbang bisa dicapai, semua papan benar, dan urutan ukuran stasiun terkenal sesuai aslinya.
+
+### Urutan di dalam B
+
+1. Kartu stasiun, ukuran, dan aula bawah tanah penuh. Paling terasa bedanya, risikonya kecil.
+2. Dua dan tiga aula, kedalaman, nomor tidak urut.
+3. Ciri khas 40 stasiun.
+4. Rel layang. Paling berisiko karena peron pindah ke atas aula, jadi paling akhir.
+
+### Sumber data
+
+| | Untung | Rugi |
+|---|---|---|
+| **Data resmi MLIT** untuk jumlah penumpang | Ukuran stasiun benar. [Kementeriannya menyatakan data ini boleh dipakai komersial](https://www.mlit.go.jp/report/press/content/001753283.pdf) | Perlu izin mengunduh. Aturan di halaman unduhannya harus dicek dulu |
+| **Ingatan AI** | Tanpa unduhan | Angkanya kira-kira |
+
+Data MLIT tidak memuat letak (bawah tanah atau layang), kedalaman, dan ciri khas. Bagian itu tetap ditulis AI, jadi perlu lu cek: lu pernah ke sana.
+
+Beberapa jalur asli tidak ada di game, jadi stasiunnya bisa kurang lengkap. Contohnya Kita-Senju: di game hanya punya jalur bawah tanah, aslinya juga punya jalur permukaan.
+
+## C. Tangga ditutup (kecil, setelah B)
+
+- Di sebagian perjalanan, satu tangga ditutup di stasiun transit yang disarankan HP. Hanya di stasiun dengan dua aula atau lebih, jadi selalu ada jalan lain.
+- Tampak seperti di Jepang: pagar kuning, papan 工事中 dan 通行止め, petugas, serta panah ke tangga pengganti.
+- Papan gantung ke tangga itu diberi tanda silang. Pengumuman bahasa Jepang memberi tahu.
+- HP tidak tahu, jadi perkiraannya meleset. Sama untuk kode perjalanan yang sama.
+
+## Cara mengerjakan
+
+1. **Kontrak dulu:** fungsi tinggi lantai per denah, isi denah baru, dan rumus kepadatan.
+2. **Swarm, 3 agen, berkas tidak saling tumpang:**
+   - **STASIUN:** gambar bentuk baru, papan, ciri khas, dan pagar penutup.
+   - **ORANG:** kerumunan di denah baru, antrean, dan gerbong berdesakan.
+   - **SUARA:** kalimat baru untuk tangga ditutup dan kereta penuh.
+   - Aturan inti, rute, kamera, dan penggabungan dikerjakan sendiri.
+3. **Tes keseimbangan dengan bot** per jam: rute terbaik harus tetap menang 100%, dan ikut HP sambil jalan santai tidak boleh turun di bawah 20%.
+4. Tes logika, tes browser desktop dan sentuh, ukur sendatan, lalu review.
+
+Urutan jadi: A, lalu B, lalu C. A bisa dimainkan duluan tanpa menunggu B.
+
+Pilihan yang lebih kecil: kerjakan A dan langkah 1 dari B dulu (kartu stasiun, ukuran, aula bawah tanah). Dua aula, tangga ditutup, ciri khas, dan rel layang menyusul.
+
+Tidak termasuk: stasiun ujung (peron sejajar aula tanpa tangga), peron dipindah mendadak, jadwal yang lebih rapat saat jam sibuk, dan petugas pendorong penumpang.

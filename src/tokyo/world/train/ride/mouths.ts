@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { Mesher, type Paint } from '../builder.ts';
-import { type Clear, YARD_FLOOR } from './clear.ts';
+import { type Clear, TUNNEL_TOP } from './clear.ts';
 import { FRAGMENT_HEAD, VERTEX_HEAD } from './shaders.ts';
 
 const BLACK = 0, CONCRETE = 1, SOOT = 2, SHADE = 3;
-const DECK = 7.65, TUBE = 6.6, TUBE_TOP = 4.9, HOLE = 1.85, FLOOR = -1.2, BRIDGE = 6, LIFT = 0.15;
+const DECK = 7.65, TUBE = 6.6, TUBE_TOP = TUNNEL_TOP, HOLE = 1.85, FLOOR = -1.2, BRIDGE = 6, LIFT = 0.15;
 const paint = (part: number): Paint => ({ color: part === BLACK ? 0x010102 : part === CONCRETE ? 0x9a988f : 0x77746c, tint: part });
 
 const VERTEX = /* glsl */`
@@ -45,6 +45,7 @@ export class Mouths {
   private z0 = Number.NaN;
   private z1 = Number.NaN;
   private x = Number.NaN;
+  private ground = Number.NaN;
 
   constructor(uniforms: Record<string, THREE.IUniform>) {
     const make = (o: THREE.ShaderMaterialParameters) => {
@@ -61,16 +62,16 @@ export class Mouths {
     if (!c) return;
     this.shift.value.set(0, 0, -at.z);
     this.solid.position.z = this.mask.position.z = -at.z;
-    if (c.z0 === this.z0 && c.z1 === this.z1 && at.x === this.x) return;
-    this.z0 = c.z0; this.z1 = c.z1; this.x = at.x;
-    const solid = new Mesher(false), mask = new Mesher(false), x0 = c.x0 - at.x, x1 = c.x1 - at.x;
+    if (c.z0 === this.z0 && c.z1 === this.z1 && at.x === this.x && c.ground === this.ground) return;
+    this.z0 = c.z0; this.z1 = c.z1; this.x = at.x; this.ground = c.ground;
+    const solid = new Mesher(false), mask = new Mesher(false), x0 = c.x0 - at.x, x1 = c.x1 - at.x, yard = c.ground - 0.1;
     /** Panel gelap stasiun di z; out = arah menjauhi peron. */
-    const throat = (z: number, out: number, top: number) => { for (const [side, part] of [[out, SOOT], [-out, BLACK]] as const) holed(solid, -TUBE, TUBE, FLOOR, TUBE_TOP, HOLE, top, z, side, part); panel(mask, -HOLE, HOLE, FLOOR, top, z - out * LIFT, -out, BLACK); };
-    if (c.underground) { throat(c.z0, -1, 3.9); throat(c.z1, 1, 3.9); }
-    else for (const [z, out] of [[c.z0, -1], [c.z1, 1]] as const) holed(solid, x0, x1, YARD_FLOOR, BRIDGE, DECK, BRIDGE, z, -out, SHADE);
+    const throat = (z: number, out: number) => { for (const [side, part] of [[out, SOOT], [-out, BLACK]] as const) holed(solid, -TUBE, TUBE, FLOOR, TUBE_TOP, HOLE, TUBE_TOP, z, side, part); panel(mask, -HOLE, HOLE, FLOOR, TUBE_TOP, z - out * LIFT, -out, BLACK); };
+    if (c.underground) { throat(c.z0, -1); throat(c.z1, 1); }
+    else for (const [z, out] of [[c.z0, -1], [c.z1, 1]] as const) holed(solid, x0, x1, yard, BRIDGE, DECK, BRIDGE, z, -out, SHADE);
     if (c.tunnel) {
       const isLow = c.tunnel.z0 - c.z0 < c.z1 - c.tunnel.z1, [portal, mouth, out] = isLow ? [c.tunnel.z1, c.tunnel.z0, -1] : [c.tunnel.z0, c.tunnel.z1, 1];
-      throat(portal, out, 4.3); holed(solid, x0, x1, YARD_FLOOR, BRIDGE, TUBE, TUBE_TOP, mouth, out, CONCRETE);
+      throat(portal, out); holed(solid, x0, x1, yard, BRIDGE, TUBE, TUBE_TOP, mouth, out, CONCRETE);
     }
     this.clean(); this.solid.geometry = solid.build(); this.mask.geometry = mask.build();
   }

@@ -10,7 +10,7 @@ import type { DepartureRow } from '../world/station/index.ts';
 import { type Guide, announcedDelay, phoneDelay, primaryOf, trackOf } from './guide.ts';
 
 export const tripCard = (city: City, trip: Trip, mode: Mode): TripCard =>
-  ({ mode, from: city.stations.get(trip.from)!, to: city.stations.get(trip.to)!, start: trip.start, exit: trip.exit, deadline: trip.deadline });
+  ({ mode, from: city.stations.get(trip.from)!, to: city.stations.get(trip.to)!, start: trip.start, exit: city.plan(trip.to).exitNames[trip.exit], deadline: trip.deadline });
 
 export function legView(city: City, leg: Leg): LegView {
   const track = trackOf(city, leg.from, leg.way.id)!, { line, kind } = leg.way.service, n = leg.way.stops.length;
@@ -52,6 +52,14 @@ export function rivalView(city: City, o: Opponent, time: number): Rival & { stat
 }
 
 export interface PlayExtra { readonly mode: Mode; readonly guide: Guide; readonly opponents: readonly Opponent[]; readonly notice: string | null; readonly topView: boolean; readonly muted: boolean; readonly learned: readonly string[]; readonly help: boolean }
+/** Suasana kereta di jam ini, seperti yang diketahui semua orang Tokyo. */
+export function moodAt(time: number): string {
+  const h = (time / 3600) % 24;
+  if (h >= 6.5 && h < 9.6) return 'Jam berangkat kerja: kereta ke pusat kota penuh.';
+  if (h >= 16.6 && h < 20) return 'Jam pulang kerja: kereta ke luar kota penuh.';
+  return h >= 22.5 || h < 2 ? 'Menjelang kereta terakhir: yang ke luar kota mulai penuh.' : 'Kereta lagi lenggang.';
+}
+
 export const learnKey = (station: StationId, serviceId: string) => `${station}|${serviceId}`;
 
 export function playView(city: City, trip: Trip, j: Journey, x: PlayExtra): PlayView {
@@ -74,7 +82,7 @@ function ridingView(city: City, trip: Trip, j: Journey, x: PlayExtra): NonNullab
     stops.push({ name: name(c.station), time: c.arr, passed: i <= ride.index });
   }
   const next = callOf(ride.way, ride.run, ride.index + 1, trip.delay), goal = x.guide.alightAt ?? next?.station ?? null;
-  const known = goal !== null && x.learned.includes(learnKey(goal, ride.way.service.id)) ? nearestCar(city, goal, ride.way.service.id) : null;
+  const known = goal !== null && x.learned.includes(learnKey(goal, ride.way.service.id)) ? x.guide.exitCar ?? nearestCar(city, goal, ride.way.service.id) : null;
   return {
     line: line.name, color: line.color, letter: line.letter, kind, toward: trackOf(city, callOf(ride.way, ride.run, ride.boardIndex)!.station, ride.way.id)!.toward,
     stops, next: next ? name(next.station) : name(currentCall(trip, ride).station), car: ride.car, cars: CARS, alighting: ride.alight, nearExitCar: known, // keduanya dihitung dari 0

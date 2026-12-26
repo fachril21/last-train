@@ -1,6 +1,8 @@
-import { EDGE, GROUND_Y, REACH, RIM, STREET, type Frame } from './streetFrame.ts';
+import { HALL_DEPTH, type Rect } from '../../types.ts';
+import { EDGE } from '../train/ride/clear.ts';
+import { STREET, type Frame } from './streetFrame.ts';
 
-const Y = GROUND_Y, FAR = 620, OVERPASS_AT = RIM - 5, OVERPASS_Y = 7.2;
+const FAR = 620, OVERPASS_IN = 5, OVERPASS_UP = 6; // jembatan jalan: sekian meter sebelum batas dunia, sekian meter di atas lantai peron
 const TONE = { asphalt: 0x474b55, walk: 0x9a968e, gravel: 0x6f6a62, bed: 0x8d8278, trough: 0xa7a49c, block: 0x7b776f, line: 0xe9e6dc, ballast: 0x7a6f66, sleeper: 0x4f463f, rail: 0xb8c0c8, steel: 0x6d7682, kerb: 0xb8b4aa } as const;
 
 export function layStreets(f: Frame): void {
@@ -8,7 +10,7 @@ export function layStreets(f: Frame): void {
   for (const side of [-1, 1] as const) { layRoad(f, side); layPoles(f, side); }
   for (const end of [-1, 1] as const) { layRails(f, end); layOverpass(f, end); }
   layPeople(f);
-  const l = f.landmark;
+  const l = f.landmark, Y = f.ground;
   if (!l) return;
   f.kit.place({ x: l.x, y: Y + 0.05, z: l.z, scale: l.scale, ry: l.ry }, l.model.build);
   const r = l.model.radius * l.scale, near = l.model.street === 'dekat';
@@ -18,16 +20,30 @@ export function layStreets(f: Frame): void {
 }
 
 /** Tanah di sekeliling batas stasiun; bagian dalam milik modul stasiun. */
-function layGround({ kit, farKit, west, east, z0, z1 }: Frame): void {
-  const y = Y - 0.03, inner = EDGE;
+function layGround(f: Frame): void {
+  const { kit, farKit, west, east, z0, z1, r0, r1 } = f, y = f.ground - 0.03, inner = EDGE;
+  if (f.deck > 0) layUnderDeck(f, y);
   kit.flat(west, z0 - 0.01, west + inner, z1, y, TONE.gravel); kit.flat(east - inner, z0 - 0.01, east, z1, y, TONE.gravel); // lantai celah, rata tanah
-  kit.flat(west - FAR, z0 - RIM, west, z1 + RIM, y, TONE.block); kit.flat(east, z0 - RIM, east + FAR, z1 + RIM, y, TONE.block);
-  kit.flat(west, z0 - RIM, east, z0, y, TONE.block); kit.flat(west, z1, east, z1 + RIM, y, TONE.block);
-  farKit.flat(west - FAR, z0 - FAR, east + FAR, z0 - RIM, y, TONE.block); farKit.flat(west - FAR, z1 + RIM, east + FAR, z1 + FAR, y, TONE.block);
+  kit.flat(west - FAR, r0, west, r1, y, TONE.block); kit.flat(east, r0, east + FAR, r1, y, TONE.block);
+  kit.flat(west, r0, east, z0, y, TONE.block); kit.flat(west, z1, east, r1, y, TONE.block);
+  farKit.flat(west - FAR, r0 - FAR, east + FAR, r0, y, TONE.block); farKit.flat(west - FAR, r1, east + FAR, r1 + FAR, y, TONE.block);
+}
+
+/** Tanah di kolong rel layang, setinggi aula: semua di dalam batas kecuali aula dan lubang tangga ke bawah tanah. */
+function layUnderDeck({ kit, plan, west, east, z0, z1 }: Frame, y: number): void {
+  const holes: Rect[] = [...plan.halls, ...plan.platforms.filter((p) => p.y < 0).flatMap((p) => (p.far ? [p.stair, p.far] : [p.stair]))].sort((a, b) => a.x0 - b.x0);
+  const cuts = [...new Set([z0, z1, ...holes.flatMap((h) => [h.z0, h.z1])])].sort((a, b) => a - b), x0 = west + EDGE, x1 = east - EDGE;
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1]!, b = cuts[i]!;
+    let from = x0;
+    for (const h of holes) if (h.z0 <= a && h.z1 >= b) { if (h.x0 > from) kit.flat(from, a, h.x0, b, y, TONE.block); from = h.x1; }
+    if (from < x1) kit.flat(from, a, x1, b, y, TONE.block);
+  }
+  for (const h of plan.halls) for (const [a, b] of [[west, x0], [x1, east]] as const) kit.flat(a, h.z0, b, h.z1, y + 0.02, TONE.walk);
 }
 
 function layRoad(f: Frame, side: 1 | -1): void {
-  const { kit, crossings, at } = f, a = f.z0 - RIM, b = f.z1 + RIM;
+  const { kit, crossings, at, ground: Y } = f, a = f.r0, b = f.r1;
   const strip = (u0: number, u1: number, za: number, zb: number, y: number, hex: number, glow = 0) => { const p = at(side, u0), q = at(side, u1); kit.flat(Math.min(p, q), za, Math.max(p, q), zb, Y + y, hex, glow); };
   strip(STREET.road0, STREET.road1, a, b, 0.03, TONE.asphalt);
   strip(0, STREET.road0, a, b, 0.12, TONE.walk); strip(STREET.road0 - 0.2, STREET.road0, a, b, 0.15, TONE.kerb);
@@ -48,15 +64,19 @@ function layRoad(f: Frame, side: 1 | -1): void {
 
 /** Pagar beton + kawat di sisi stasiun, dengan semak. */
 function fence(f: Frame, side: 1 | -1, a: number, b: number): void {
-  const x = f.at(side, 0.25);
-  f.kit.box(x, Y, (a + b) / 2, 0.24, 0.9, b - a, 0xa9a59b);
-  for (const h of [1.25, 1.65, 2.05]) f.kit.box(x, Y + h, (a + b) / 2, 0.05, 0.05, b - a, 0x7f8c86);
-  for (let z = a; z < b; z += 3.2) f.kit.box(x, Y + 0.9, z, 0.09, 1.25, 0.09, 0x7f8c86);
-  for (let z = f.z0 - 40; z < f.z1 + 40; z += 1.1) if (f.rng() < 0.75) f.kit.blob(f.at(side, 1.1), Y + 0.5, z, 0.55, 0.45, f.rng() < 0.5 ? 0x4f7a44 : 0x3f6b46);
+  const x = f.at(side, 0.25), Y = f.ground, doors = f.deck > 0 ? [...f.plan.halls].sort((p, q) => p.z0 - q.z0) : []; // pintu setinggi jalan: pagarnya terbuka
+  let from = a;
+  for (const to of [...doors.map((h) => h.z0), b]) {
+    f.kit.box(x, Y, (from + to) / 2, 0.24, 0.9, to - from, 0xa9a59b);
+    for (const h of [1.25, 1.65, 2.05]) f.kit.box(x, Y + h, (from + to) / 2, 0.05, 0.05, to - from, 0x7f8c86);
+    for (let z = from; z < to; z += 3.2) f.kit.box(x, Y + 0.9, z, 0.09, 1.25, 0.09, 0x7f8c86);
+    from = to + HALL_DEPTH;
+  }
+  for (let z = f.z0 - 40; z < f.z1 + 40; z += 1.1) if (f.rng() < 0.75 && !doors.some((h) => z > h.z0 - 1 && z < h.z1 + 1)) f.kit.blob(f.at(side, 1.1), Y + 0.5, z, 0.55, 0.45, f.rng() < 0.5 ? 0x4f7a44 : 0x3f6b46);
 }
 
 function layPoles(f: Frame, side: 1 | -1): void {
-  const { kit, rng, wires, at } = f, px = at(side, STREET.poleAt), step = 23, first = f.z0 - 130, last = f.z1 + 130, top = Y + 10.4;
+  const { kit, rng, wires, at, ground: Y } = f, px = at(side, STREET.poleAt), step = 23, first = f.r0 + 32, last = f.r1 - 32, top = Y + 10.4;
   for (let z = first, i = 0; z < last; z += step, i++) {
     kit.tube(px, Y, z, 0.2, 0.14, 10.8, 6, 0x9a958c); kit.box(px, top - 0.3, z, 2.2, 0.13, 0.13, TONE.steel); kit.box(px, top - 1.5, z, 1.7, 0.13, 0.13, TONE.steel);
     if (i % 2) kit.tube(px + 0.45, top - 3.2, z, 0.34, 0.34, 1.1, 8, 0xc3c7c8);
@@ -80,19 +100,19 @@ export function wire(out: number[], ax: number, ay: number, az: number, bx: numb
 
 /** Rel jalur permukaan berlanjut keluar dari batas stasiun sampai jembatan jalan. */
 function layRails(f: Frame, end: 1 | -1): void {
-  const { kit, rail, wires } = f, za = end > 0 ? f.z1 : f.z0, zb = za + end * RIM, lo = Math.min(za, zb), hi = Math.max(za, zb);
-  if (!rail.tracks.length) { kit.flat(rail.x0, lo, rail.x1, hi, Y + 0.01, 0x8b8577); return; }
+  const { kit, rail, wires, ground: Y } = f, za = end > 0 ? f.z1 : f.z0, zb = end > 0 ? f.r1 : f.r0, long = Math.abs(zb - za), lo = Math.min(za, zb), hi = Math.max(za, zb);
   const x0 = Math.min(...rail.tracks) - 2.6, x1 = Math.max(...rail.tracks) + 2.6;
+  if (f.deck > 0) return; // jembatan relnya digambar modul stasiun; tanahnya sudah ada
   kit.flat(x0, lo, x1, hi, Y, TONE.ballast);
-  for (let i = 0; i < 46; i++) { const z = za + end * (1 + f.rng() * REACH), wx = x0 + f.rng() * (x1 - x0); if (rail.tracks.every((t) => Math.abs(t - wx) > 2)) kit.blob(wx, Y, z, 0.35 + f.rng() * 0.3, 0.3, i % 2 ? 0x6f8a4a : 0x587a44); }
+  for (let i = 0; i < 46; i++) { const z = za + end * (1 + f.rng() * (long - 12)), wx = x0 + f.rng() * (x1 - x0); if (rail.tracks.every((t) => Math.abs(t - wx) > 2)) kit.blob(wx, Y, z, 0.35 + f.rng() * 0.3, 0.3, i % 2 ? 0x6f8a4a : 0x587a44); }
   if (rail.laid.includes(end)) return;
   for (const x of rail.tracks) {
     kit.flat(x - 1.7, lo, x + 1.7, hi, Y + 0.012, TONE.bed); kit.box(x + 2.2, Y, (lo + hi) / 2, 0.34, 0.16, hi - lo, TONE.trough);
-    for (let d = 0.4; d < RIM; d += 0.75) { const z = za + end * d; kit.flat(x - 1.15, z - 0.13, x + 1.15, z + 0.13, Y + 0.03, TONE.sleeper); }
+    for (let d = 0.4; d < long; d += 0.75) { const z = za + end * d; kit.flat(x - 1.15, z - 0.13, x + 1.15, z + 0.13, Y + 0.03, TONE.sleeper); }
     for (const s of [-0.55, 0.55]) kit.box(x + s, Y + 0.03, (lo + hi) / 2, 0.08, 0.14, hi - lo, TONE.rail);
     wires.push(x, Y + 5.27, lo, x, Y + 5.27, hi);
   }
-  for (let d = 12; d < REACH; d += 34) {
+  for (let d = 12; d < long - 12; d += 34) {
     const z = za + end * d;
     for (const x of [x0 - 0.3, x1 + 0.3]) kit.box(x, Y, z, 0.28, 6.7, 0.28, TONE.steel);
     kit.box((x0 + x1) / 2, Y + 6.3, z, x1 - x0 + 0.9, 0.3, 0.24, TONE.steel); kit.box((x0 + x1) / 2, Y + 5.7, z, x1 - x0 + 0.6, 0.1, 0.1, TONE.steel);
@@ -103,15 +123,16 @@ function layRails(f: Frame, end: 1 | -1): void {
 
 /** Jembatan jalan yang menutup ujung rel, lengkap dengan lampu jalan. */
 function layOverpass(f: Frame, end: 1 | -1): void {
-  const { kit } = f, z = (end > 0 ? f.z1 : f.z0) + end * OVERPASS_AT, w = f.east - f.west + 70, x = (f.east + f.west) / 2, deck = Y + OVERPASS_Y;
+  const { kit, ground: Y } = f, z = (end > 0 ? f.r1 : f.r0) - end * OVERPASS_IN, w = f.east - f.west + 70, x = (f.east + f.west) / 2, deck = f.deck + OVERPASS_UP;
+  kit.quad([x - w / 2, deck, z - 4.5], [x + w / 2, deck, z - 4.5], [x + w / 2, deck, z + 4.5], [x - w / 2, deck, z + 4.5], 0x5f646a); // kolongnya terlihat dari kereta
   kit.box(x, deck, z, w, 1.1, 9, 0x99a0a6); kit.box(x, deck + 1.1, z - end * 4.3, w, 1, 0.3, 0x7fa08f); kit.box(x, deck + 0.25, z - end * 4.55, w, 0.24, 0.1, 0xffd79a, { glow: 1.1 });
-  for (const px of [f.rail.x0 - 1, f.rail.x1 + 1, f.west - 24, f.east + 24]) kit.box(px, Y, z, 1.6, OVERPASS_Y, 5, 0x8a9096);
+  for (const px of [f.rail.x0 - 1, f.rail.x1 + 1, f.west - 24, f.east + 24]) kit.box(px, Y, z, 1.6, deck - Y, 5, 0x8a9096);
   for (let i = 0; i <= 6; i++) { const lx = x - w / 2 + (w * i) / 6; kit.box(lx, deck + 1.1, z, 0.14, 5, 0.14, TONE.steel); f.lights.push({ x: lx, y: deck + 6.2, z, size: 3, color: 0xffb25e }); }
 }
 
 /** Pejalan kaki kecil di trotoar, sekadar tanda kehidupan. */
 function layPeople(f: Frame): void {
-  const n = Math.round(16 + f.crowd * 74), coats = [0x2f3a56, 0x8a3b3b, 0xd8cfc0, 0x3f6656, 0x6b5a86, 0xd0a03f, 0x30343c];
+  const n = Math.round(16 + f.crowd * 74), Y = f.ground, coats = [0x2f3a56, 0x8a3b3b, 0xd8cfc0, 0x3f6656, 0x6b5a86, 0xd0a03f, 0x30343c];
   for (let i = 0; i < n; i++) {
     const side = f.rng() < 0.5 ? -1 : 1, z = f.z0 - 40 + f.rng() * (f.z1 - f.z0 + 80), x = f.at(side, f.rng() < 0.3 ? 2 : STREET.road1 + 0.5 + f.rng() * 1.6), h = 1.5 + f.rng() * 0.25;
     f.kit.tube(x, Y + 0.12, z, 0.16, 0.2, h * 0.46, 5, 0x2a2e3a); f.kit.tube(x, Y + 0.12 + h * 0.46, z, 0.27, 0.19, h * 0.38, 6, coats[i % 7]!); f.kit.blob(x, Y + 0.12 + h * 0.94, z, 0.14, 0.16, i % 3 ? 0x2a211d : 0x5a4030);

@@ -26,7 +26,7 @@ describe('tokyo data', () => {
     expect(STATIONS.length).toBeLessThanOrEqual(260);
     expect(LINES.length).toBeGreaterThanOrEqual(20);
     expect(LINES.length).toBeLessThanOrEqual(24);
-    expect(LINES.filter((l) => l.underground)).toHaveLength(13);
+    expect(LINES.filter((l) => l.underground)).toHaveLength(14);
     const loops = LINES.filter((l) => l.loop);
     expect(loops).toHaveLength(1);
     expect(loops[0]!.stops).toHaveLength(30);
@@ -90,7 +90,7 @@ describe('tokyo data', () => {
     expect(rapids.length).toBeLessThanOrEqual(9);
     for (const l of rapids) {
       const stops = l.rapidStops!, at = stops.map((id) => l.stops.indexOf(id));
-      expect(l.loop || l.underground, l.id).toBe(false);
+      expect(l.loop, l.id).toBe(false);
       expect(at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]!)), l.id).toBe(true);
       expect([stops[0], stops.at(-1)], l.id).toEqual([l.stops[0], l.stops.at(-1)]);
       expect(stops.length, l.id).toBeLessThan(l.stops.length);

@@ -1,4 +1,6 @@
-import { type ExitSide, type Platform, type StationId, HALL_DEPTH, STAIR_LENGTH } from '../types.ts';
+import type { ExitSide, Point, StationId } from '../types.ts';
+import { nextWithRoom } from './kepadatan.ts';
+import { walkIn } from './walk.ts';
 import { type City, type Delay, type Departure, type Way, callOf, isTerminus, kmBetween, nextDeparture } from './city.ts';
 
 /** Cara menghitung waktu jalan. HP: aman dan malas. Terbaik: lari secukupnya dan gerbong yang pas. */
@@ -12,23 +14,18 @@ export const ANY_PACE: Pace = { metersPerSecond: Infinity, platformMeters: 0, ma
 
 export interface Leg { readonly way: Way; readonly run: number; readonly fromIndex: number; readonly toIndex: number; readonly from: StationId; readonly to: StationId; readonly dep: number; readonly arr: number }
 export interface Route { readonly legs: readonly Leg[]; readonly arrive: number; readonly walk: number }
-export interface Origin { readonly station: StationId; readonly time: number; readonly serviceId: string | null } // serviceId null: di aula
-export interface Query { readonly origins: readonly { readonly at: Origin; readonly legs: readonly Leg[] }[]; readonly to: StationId; readonly exit: ExitSide; readonly pace: Pace; readonly delay?: Delay | null; readonly skipLines?: ReadonlySet<string>; readonly legCost?: number }
+export interface Origin { readonly station: StationId; readonly time: number; readonly serviceId: string | null; readonly pos?: Point } // serviceId null: di aula, di titik pos
+export interface Query { readonly origins: readonly { readonly at: Origin; readonly legs: readonly Leg[] }[]; readonly to: StationId; readonly exit: ExitSide; readonly pace: Pace; readonly delay?: Delay | null; readonly skipLines?: ReadonlySet<string>; readonly legCost?: number; readonly crowdAware?: boolean } // crowdAware: tahu kereta mana yang penuh. HP tidak tahu
 
-const centre = (p: Platform) => (p.area.x0 + p.area.x1) / 2;
-
-/** Detik game untuk berjalan di dalam stasiun. null = aula/gerbang. */
-export function walkSeconds(city: City, id: StationId, from: string | null, to: string | null, exit: ExitSide, pace: Pace): number {
-  const plan = city.plan(id), find = (s: string | null) => plan.platforms.find((p) => p.service.id === s);
-  const a = find(from), b = find(to), gate = plan.gates[exit];
-  const ax = a ? centre(a) : gate, bx = b ? centre(b) : gate;
-  if (a && b && a === b) return pace.margin;
-  const crosses = a && b && a.wing === b.wing ? 4 : HALL_DEPTH;
-  const meters = Math.abs(ax - bx) + crosses + (a ? pace.platformMeters + STAIR_LENGTH : 0) + (b ? Math.min(pace.platformMeters, 16) + STAIR_LENGTH : 0);
+/** Detik game untuk berjalan di dalam stasiun, lewat jalan terpendek di denahnya. from null = gerbang, to null = pintu keluar. */
+export function walkSeconds(city: City, id: StationId, from: string | null, to: string | null, exit: ExitSide, pace: Pace, pos?: Point): number {
+  const plan = city.plan(id), find = (s: string | null) => plan.platforms.find((p) => p.service.id === s) ?? null, a = find(from), b = find(to);
+  if (a && a === b) return pace.margin;
+  const { meters } = walkIn(plan, a, b ? { platform: b } : { exit }, pace.platformMeters, pos);
   return (meters / pace.metersPerSecond) * GAME_PER_REAL + (b ? pace.margin : pace.exitMargin);
 }
 
-interface Label { readonly station: StationId; readonly serviceId: string | null; readonly time: number; readonly cost: number; readonly legs: readonly Leg[]; readonly walk: number }
+interface Label { readonly pos?: Point; readonly station: StationId; readonly serviceId: string | null; readonly time: number; readonly cost: number; readonly legs: readonly Leg[]; readonly walk: number }
 
 class Queue {
   private readonly items: Label[] = [];
@@ -60,7 +57,7 @@ const MAX_LEGS = 6;
 /** Rute tiba paling awal di gerbang tujuan (Dijkstra atas stasiun x layanan kedatangan). */
 export function findRoute(city: City, q: Query): Route | null {
   const queue = new Queue(), done = new Set<string>(), first = new Map<StationId, number>(), delay = q.delay ?? null, legCost = q.legCost ?? 0;
-  for (const { at, legs } of q.origins) queue.push({ station: at.station, serviceId: at.serviceId, time: at.time, cost: at.time + legCost * legs.length, legs, walk: 0 });
+  for (const { at, legs } of q.origins) queue.push({ ...(at.pos ? { pos: at.pos } : {}), station: at.station, serviceId: at.serviceId, time: at.time, cost: at.time + legCost * legs.length, legs, walk: 0 });
   for (;;) {
     const cur = queue.pop();
     if (!cur) return null;
@@ -70,7 +67,7 @@ export function findRoute(city: City, q: Query): Route | null {
     done.add(key);
     if (seen === undefined) first.set(cur.station, cur.cost);
     if (cur.station === q.to) {
-      const walk = walkSeconds(city, cur.station, cur.serviceId, null, q.exit, q.pace);
+      const walk = walkSeconds(city, cur.station, cur.serviceId, null, q.exit, q.pace, cur.pos);
       queue.push({ ...cur, station: '#', time: cur.time + walk, cost: cur.cost + walk, walk: cur.walk + walk });
       continue;
     }
@@ -83,8 +80,8 @@ function expand(city: City, q: Query, cur: Label, delay: Delay | null, legCost: 
     const { way } = stop;
     if (cur.legs.at(-1)?.way === way) continue; // turun lalu naik jalur yang sama bukan transit
     if (isTerminus(stop) || q.skipLines?.has(way.service.line.id)) continue;
-    const walk = walkSeconds(city, cur.station, cur.serviceId, way.service.id, 'barat', q.pace);
-    const departure = nextDeparture(stop, cur.time + walk, delay);
+    const walk = walkSeconds(city, cur.station, cur.serviceId, way.service.id, 'barat', q.pace, cur.pos);
+    const departure = q.crowdAware ? nextWithRoom(city, stop, cur.time + walk, delay) : nextDeparture(stop, cur.time + walk, delay);
     if (!departure) continue;
     for (const call of callsAfter(departure, delay)) {
       if (done.has(`${call.station}|${way.service.id}`)) continue;
@@ -103,7 +100,7 @@ export function callsAfter(d: Departure, delay: Delay | null): Departure[] {
 
 export const signature = (r: Route) => r.legs.map((l) => l.way.id).join('>');
 
-export type AskQuery = Omit<Query, 'skipLines' | 'legCost' | 'pace'>;
+export type AskQuery = Omit<Query, 'skipLines' | 'legCost' | 'pace' | 'crowdAware'>;
 const MAX_WORSE = 15 * 60, FEWER_TRANSFERS = 8 * 60;
 
 /** Pilihan di HP: paling banyak 3 rute yang benar-benar berbeda, tercepat dulu. */

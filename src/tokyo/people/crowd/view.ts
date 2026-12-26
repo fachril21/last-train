@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import type { Point, StationPlan } from '../../types.ts';
+import type { StationPlan } from '../../types.ts';
 import { shadowTexture } from '../character.ts';
 import { KINDS, personGeometry } from './looks.ts';
 import { crowdMaterial } from './material.ts';
 import { FIXED, type Wardrobe, dress } from './palette.ts';
-import { CrowdSim } from './sim.ts';
+import { type CrowdInput, CrowdSim } from './sim.ts';
 import { type People, Stage } from './state.ts';
 
-export interface Crowd { readonly group: THREE.Group; update(dt: number, s: { player: Point; openTracks: readonly string[] }): void; dispose(): void }
+export interface Crowd { readonly group: THREE.Group; update(dt: number, s: CrowdInput): void; dispose(): void }
 
-const MAX_PEOPLE = 260, MAX_DETAILED = 36, DYNAMIC = 8, STRIDE = DYNAMIC + FIXED;
+const MAX_PEOPLE = 260, MAX_DETAILED = 32, DYNAMIC = 8, STRIDE = DYNAMIC + FIXED;
 const LAYOUT = [['iPos', 4], ['iAnim', 4], ['iShape', 4], ['iSkin', 4], ['iTop', 3], ['iBottom', 3], ['iHair', 3], ['iExtra', 3]] as const;
 const NEAR_START = 12, NEAR_MIN = 5, NEAR_MAX = 26, SHADOW_LIFT = 0.018;
 
@@ -63,7 +63,7 @@ class CrowdView implements Crowd {
     this.draw(0, plan.hall.x1 / 2, 7);
   }
 
-  update(dt: number, s: { player: Point; openTracks: readonly string[] }): void {
+  update(dt: number, s: CrowdInput): void {
     this.time.value += dt;
     this.sim.update(dt, s);
     this.draw(dt, s.player.x, s.player.z);

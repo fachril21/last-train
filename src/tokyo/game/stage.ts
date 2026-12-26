@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CAR_LENGTH, HALL_DEPTH, PLATFORM_Y, type Platform, type Point, type StationId, type StationPlan, type Track } from '../types.ts';
+import { CAR_LENGTH, CAR_WIDTH, HALL_DEPTH, TRAIN_LENGTH, type Platform, type Point, type StationId, type StationPlan, type Track } from '../types.ts';
 import { type City, callOf } from '../core/city.ts';
 import { APPROACH, type Journey, currentCall, trainAt } from '../core/journey.ts';
+import { loadsOf } from '../core/kepadatan.ts';
 import { leaving } from '../core/motion.ts';
 import { snapToFloor } from '../core/move.ts';
 import { hash } from '../core/rng.ts';
@@ -14,13 +15,17 @@ import { type Clear, HANDOVER, type RideState, clearRange, gapTo, shiftClear } f
 import { skyAt } from '../world/sky.ts';
 import { FollowCamera } from './camera.ts';
 import type { Guide } from './guide.ts';
-import { type Place, PlaceBuilder, crowdAt, partsOf } from './place.ts';
+import { type Place, PlaceBuilder, partsOf } from './place.ts';
 import type { GhostSample } from './storage.ts';
 import { Transit } from './transit.ts';
 
-const MAX_TRAINS = 4, DOOR_SECONDS = 5, AISLE_PACE = 5, SMOOTH = 40,
+const SWAP = 8, MAX_TRAINS = 4, DOOR_SECONDS = 5, AISLE_PACE = 5, SMOOTH = 40,
   PLATFORM_PULL = 0.048, // meter per detik game kuadrat; dari peron waktu berjalan 5x, jadi di layar ini terlihat seperti pengereman biasa
   WARM_STATION: StationId = 'ueno', NOON = 43_200, LAMP_LIGHT = 1.5, LAMP_SUN = 0.6;
+
+/** Geseran stasiun di depan ke tempatnya, dilihat dari koordinat stasiun sekarang. */
+interface Shift { readonly x: number; readonly y: number; readonly z: number }
+const NO_SHIFT: Shift = { x: 0, y: 0, z: 0 };
 
 /** Semua yang terlihat selama bermain. Tidak menyimpan aturan game: posisi dihitung dari Journey dan jam. */
 export class Stage {
@@ -46,7 +51,7 @@ export class Stage {
   private top = false;
   private guideKey = '';
 
-  constructor(private readonly city: City) {
+  constructor(public city: City) {
     this.sun.position.set(40, 80, 30);
     this.scene.add(this.hemi, this.sun, this.hero.group, this.ghost.group, this.rideView.group);
     this.scene.fog = new THREE.Fog(0x000000, 60, 420);
@@ -146,23 +151,25 @@ export class Stage {
     this.place!.around.group.visible = true;
     const { plan, view, around, crowd } = this.place!, here = platformAt(plan, j.pos);
     this.rideView.group.visible = false;
-    this.lights(j.time, here?.service.line.underground ?? false);
-    const open: string[] = [], shown = new Set<string>();
+    this.lights(j.time, here?.service.line.underground ?? plan.enclosed);
+    const open: string[] = [], shown = new Set<string>(), full: Record<string, readonly number[]> = {};
     const wing = here?.wing ?? (j.pos.z > HALL_MIDDLE ? 'selatan' : 'utara');
-    cutAt(wing);
+    cutAt(plan.platforms.some((p) => p.wing === wing && p.y > 0) ? null : wing); // rel layang terus lewat di atas aula
     const tracks = plan.platforms.filter((p) => p.wing === wing).flatMap((p) => p.tracks.map((track) => ({ p, track }))).sort((a, b) => Math.abs(a.track.x - j.pos.x) - Math.abs(b.track.x - j.pos.x));
     for (const { p, track } of tracks) {
       const t = trainAt(this.city, j.station, track, j.time, trip.delay);
       if (!t || j.time > t.dep + APPROACH) continue;
       const doors = this.doors(t.arr, t.dep, j.time);
+      const loads = loadsOf(this.city, t);
+      full[track.id] = loads;
       if (doors > 0.5) open.push(track.id);
       if (shown.size >= MAX_TRAINS) continue;
       shown.add(track.id);
       const car = this.train(track);
       car.setInside(this.transit?.kind === 'turun' && track.id === this.lastTrack);
-      car.setPassengers(crowdAt(plan.station.crowd, j.time));
+      car.setPassengers(loads);
       car.setDoors(doors, track.side === 1 ? -1 : 1);
-      car.group.position.set(track.x, PLATFORM_Y, p.trainZ0 + this.offset(track, t.arr, t.dep, j.time));
+      car.group.position.set(track.x, p.y, p.trainZ0 + this.offset(track, t.arr, t.dep, j.time));
     }
     this.keepOnly(shown);
     const fresh = this.stood !== j.station;
@@ -174,7 +181,7 @@ export class Stage {
     const x = inDoor?.x ?? px + (j.pos.x - px) * k, z = inDoor?.z ?? pz + (j.pos.z - pz) * k, speed = fresh ? 0 : Math.hypot(x - px, z - pz) / Math.max(dt, 1e-3);
     if (inDoor) this.heading = inDoor.heading;
     else if (j.moving && speed > 0.3) this.heading = Math.atan2(x - px, z - pz);
-    this.at.set(x, inDoor ? PLATFORM_Y : heightAt(z), z);
+    this.at.set(x, inDoor && here ? here.y : heightAt(plan, z), z);
     // Hanya saat tempatnya benar-benar berganti. Jangan menebaknya dari kecepatan: di layar cepat satu langkah lari terbaca seperti melompat, dan kamera terbanting ke dinding.
     if (fresh) {
       if (!this.wasRiding) this.heading = Math.PI / 2;
@@ -184,9 +191,12 @@ export class Stage {
     this.pose(j);
     this.view.station(plan, this.at, j.moving && !inDoor ? this.heading : null, j.path.length === 0, this.top, dt);
     this.hero.update(dt, { speed: j.moving || inDoor ? Math.min(speed, 7) : 0, sitting: false, running: j.running && !inDoor });
-    crowd.update(dt, { player: j.pos, openTracks: open });
+    crowd.update(dt, { player: j.pos, openTracks: open, loads: full });
     const key = `${guide.help}|${guide.trackId}|${guide.exit}`;
     if (key !== this.guideKey) { view.highlight(guide.help ? guide.trackId : null, guide.help ? guide.exit : null); this.guideKey = key; }
+    // Kereta yang berhenti di belakang pemain bisa menelan kamera; sembunyikan supaya peronnya tetap terlihat.
+    const eye = this.view.camera.position;
+    for (const { group } of this.trains.values()) group.visible = this.transit !== null || Math.abs(eye.x - group.position.x) > CAR_WIDTH / 2 + 0.2 || eye.z < group.position.z || eye.z > group.position.z + TRAIN_LENGTH;
     view.setDepartures(rows());
     view.update(j.time, dt, this.view.camera.position);
     around?.update(j.time, dt);
@@ -210,7 +220,7 @@ export class Stage {
     const t = (j.time - a[0]) / Math.max(1e-3, b[0] - a[0]), x = a[2] + (b[2] - a[2]) * t, z = a[3] + (b[3] - a[3]) * t;
     const dx = x - this.ghostAt.x, dz = z - this.ghostAt.z, speed = Math.min(6, Math.hypot(dx, dz) / Math.max(dt, 1e-3));
     if (speed > 0.3) this.ghost.group.rotation.y = Math.atan2(dx, dz);
-    this.ghostAt.set(x, heightAt(z), z);
+    this.ghostAt.set(x, heightAt(this.city.plan(j.station), z), z);
     this.ghost.group.position.copy(this.ghostAt);
     this.ghost.update(dt, { speed, sitting: false, running: speed > 4 });
   }
@@ -223,23 +233,26 @@ export class Stage {
     const { track } = here, base = here.platform.trainZ0 + track.dir * (move?.done ?? 0), train = this.train(track), open = j.time >= now.arr && j.time < now.dep;
     if (gapTo(here.clear, base) < HANDOVER) this.enter(now.station, false, j.time, ride.way.id); else this.leave();
     const there = next && this.berth(next.station, ride.way.id), dz = there && move ? base + track.dir * move.left - there.platform.trainZ0 : 0, clear2 = there && move ? shiftClear(there.clear, dz) : null;
-    if (next && there && clear2) this.approach(next.station, ride.alight || next.station === guide.alightAt, gapTo(clear2, base) < HANDOVER, track.x - there.track.x, dz, j.time, ride.way.id);
+    if (next && there && clear2) this.approach(next.station, ride.alight || next.station === guide.alightAt, gapTo(clear2, base) < HANDOVER, { x: track.x - there.track.x, y: here.platform.y - there.platform.y, z: dz }, j.time, ride.way.id);
     this.lastTrack = track.id;
     this.keepOnly(new Set([track.id]));
     cutAt(null);
     this.lights(j.time, line.underground);
     const crowd = here.plan.station.crowd;
-    train.group.position.set(track.x, PLATFORM_Y, base);
+    train.group.position.set(track.x, here.platform.y, base);
     train.setInside(true);
-    train.setPassengers(crowdAt(crowd, j.time));
+    train.group.visible = true;
+    // Orang baru berganti saat pintu terbuka, bukan di detik keretanya berhenti.
+    const before = ride.index > ride.boardIndex && j.time < now.arr + SWAP ? callOf(ride.way, ride.run, ride.index - 1, trip.delay) : null, loads = loadsOf(this.city, before ?? now);
+    train.setPassengers(loads);
     train.setDoors(open ? this.doors(now.arr, now.dep, j.time) : 0, track.side === 1 ? -1 : 1);
     const board = this.city.stations.get(next?.station ?? now.station)!;
     train.setNextStop(`${next ? '次は ' : ''}${board.kanji} ${board.name}`);
     this.rideView.group.position.copy(train.group.position);
     this.scenery(ride.way.id, ride.index, move?.done ?? 0, { dir: track.dir, time: j.time, underground: line.underground, density: crowd, clear: here.clear, clear2 });
-    this.stand(j, track, base, dt);
-    this.seen(this.place, here.platform.wing, 0, 0, line.underground, j.time, dt, open ? [track.id] : []);
-    if (this.ahead && there) this.seen(this.ahead, there.platform.wing, track.x - there.track.x, dz, line.underground, j.time, dt, []);
+    this.stand(j, track, here.platform.y, base, dt);
+    this.seen(this.place, here.platform.wing, NO_SHIFT, line.underground, j.time, dt, open ? { [track.id]: loads } : {});
+    if (this.ahead && there) this.seen(this.ahead, there.platform.wing, { x: track.x - there.track.x, y: here.platform.y - there.platform.y, z: dz }, line.underground, j.time, dt, {});
   }
 
   /** Tempat berhenti satu jalur di satu stasiun. */
@@ -249,7 +262,7 @@ export class Stage {
   }
 
   /** Siapkan stasiun di depan sedikit demi sedikit, lalu tampilkan saat masih tertutup kabut. */
-  private approach(id: StationId, full: boolean, visible: boolean, dx: number, dz: number, time: number, wayId: string): void {
+  private approach(id: StationId, full: boolean, visible: boolean, at: Shift, time: number, wayId: string): void {
     if (!this.ahead) {
       if (!visible) { this.prepare(id, full, time, wayId); return; }
       if (this.next?.id !== id) this.prepare(id, full, time, wayId);
@@ -258,7 +271,7 @@ export class Stage {
       this.next = null;
       for (const part of partsOf(this.ahead)) this.scene.add(part.group);
     }
-    for (const part of partsOf(this.ahead)) part.group.position.set(dx, 0, dz);
+    for (const part of partsOf(this.ahead)) part.group.position.set(at.x, at.y, at.z);
   }
 
   /** Kereta sampai: stasiun di depan menjadi stasiun sekarang. */
@@ -269,16 +282,16 @@ export class Stage {
     if (this.place) for (const part of partsOf(this.place)) part.group.position.set(0, 0, 0);
   }
 
-  private seen(place: Place | null, wing: 'selatan' | 'utara', dx: number, dz: number, underground: boolean, time: number, dt: number, openTracks: readonly string[]): void {
+  private seen(place: Place | null, wing: 'selatan' | 'utara', at: Shift, underground: boolean, time: number, dt: number, loads: Readonly<Record<string, readonly number[]>>): void {
     if (!place) return;
     place.around.setRiding(true);
     place.around.group.visible = !underground;
     // Dilihat dari sayapnya sendiri, supaya sayap seberang tidak muncul di terowongan bawah aula.
-    const eye = this.eye.copy(this.view.camera.position), z = eye.z - dz;
-    eye.set(eye.x - dx, eye.y, wing === 'selatan' ? Math.max(HALL_MIDDLE + 0.5, z) : Math.min(HALL_MIDDLE - 0.5, z));
+    const eye = this.eye.copy(this.view.camera.position), z = eye.z - at.z;
+    eye.set(eye.x - at.x, eye.y - at.y, wing === 'selatan' ? Math.max(HALL_MIDDLE + 0.5, z) : Math.min(HALL_MIDDLE - 0.5, z));
     place.view.update(time, dt, eye);
     place.around.update(time, dt);
-    place.crowd.update(dt, { player: OUTSIDE, openTracks });
+    place.crowd.update(dt, { player: OUTSIDE, openTracks: Object.keys(loads), loads });
   }
   private readonly eye = new THREE.Vector3();
 
@@ -297,9 +310,9 @@ export class Stage {
   /** Dari dalam gerbong, lewat pintu terdekat, ke peron. */
   private stepOut(j: Journey): void {
     // Aturan game menurunkan pemain di langkah yang sama saat kereta tiba, jadi frame terakhir masih memakai koordinat stasiun sebelumnya.
-    const { track, platform } = this.berth(j.station, this.lastTrack), dx = this.lastX - track.x, dz = this.lastBase - platform.trainZ0;
+    const { track, platform } = this.berth(j.station, this.lastTrack), dx = this.lastX - track.x, dz = this.lastBase - platform.trainZ0, dy = this.lastY - platform.y;
     this.at.x -= dx; this.at.z -= dz;
-    this.view.camera.position.x -= dx; this.view.camera.position.z -= dz;
+    this.view.camera.position.x -= dx; this.view.camera.position.y -= dy; this.view.camera.position.z -= dz;
     const { x, z } = this.at, door = j.pos.z, side = Math.sign(j.pos.x - x);
     this.transit = new Transit('turun', [{ x, z }, { x, z: door }, { x: x + side * 1.4, z: door }, j.pos]);
     this.view.glide(1.1);
@@ -311,21 +324,22 @@ export class Stage {
     this.view.glide(1.1);
   }
 
-  private stand(j: Journey, track: Track, base: number, dt: number): void {
+  private stand(j: Journey, track: Track, y: number, base: number, dt: number): void {
     const z = base + j.ride!.car * CAR_LENGTH + CAR_LENGTH / 2;
     if (!this.wasRiding) {
       if (this.stood) this.stepIn(track, base, z);
-      this.heading = track.dir === 1 ? 0 : Math.PI; this.view.face(this.heading); this.at.set(track.x, PLATFORM_Y, z);
+      this.heading = track.dir === 1 ? 0 : Math.PI; this.view.face(this.heading); this.at.set(track.x, y, z);
     }
     // Pindah gerbong: berjalan di lorong, tidak melompat.
     const local = this.wasRiding ? this.at.z - this.lastBase : z - base, target = z - base, stepTo = Math.sign(target - local) * Math.min(Math.abs(target - local), dt * AISLE_PACE);
     this.lastBase = base;
     this.lastX = track.x;
-    this.at.set(track.x, PLATFORM_Y, base + local + stepTo);
+    this.lastY = y;
+    this.at.set(track.x, y, base + local + stepTo);
     const inDoor = this.transit?.advance(dt, { x: track.x, z: z - base }) ?? null, walking = inDoor !== null || Math.abs(target - local) > 0.05;
     if (!inDoor) this.transit = null;
     this.hero.group.position.copy(this.at);
-    if (inDoor) this.hero.group.position.set(inDoor.x, PLATFORM_Y, base + inDoor.z);
+    if (inDoor) this.hero.group.position.set(inDoor.x, y, base + inDoor.z);
     this.hero.group.rotation.y = inDoor?.heading ?? (walking ? (stepTo > 0 ? 0 : Math.PI) : this.heading);
     this.hero.update(dt, { speed: walking ? 4 : 0, sitting: false, running: false });
     this.ghost.group.visible = false;
@@ -333,17 +347,18 @@ export class Stage {
   }
   private lastBase = 0;
   private lastX = 0;
+  private lastY = 0;
 
   /** Titik lantai yang ditunjuk ketukan: telusuri sinar sampai menyentuh lantai. */
   pick(j: Journey, nx: number, ny: number): Point | null {
     if (j.ride) return null;
-    const { camera } = this.view, grid = this.city.grid(j.station), { bounds } = this.city.plan(j.station);
+    const { camera } = this.view, grid = this.city.grid(j.station), plan = this.city.plan(j.station), lowest = Math.min(0, ...plan.platforms.map((p) => p.y));
     RAY.setFromCamera(new THREE.Vector2(nx, ny), camera);
     const { origin: o, direction: d } = RAY.ray;
     for (let t = 1; t < 120; t += 0.2) {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-      const onFloor = (z >= 0 && z <= HALL_DEPTH ? x >= bounds.x0 && x < bounds.x1 : isOpen(grid, x, z)) ? heightAt(z) : PLATFORM_Y;
-      if (y <= onFloor + 0.02) return snapToFloor(grid, { x, z });
+      const inHall = plan.halls.some((h) => x >= h.x0 && x < h.x1 && z >= h.z0 && z <= h.z1);
+      if (y <= (inHall || isOpen(grid, x, z) ? heightAt(plan, z) : lowest) + 0.02) return snapToFloor(grid, { x, z });
     }
     return null;
   }

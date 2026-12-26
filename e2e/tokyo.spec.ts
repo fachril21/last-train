@@ -7,7 +7,7 @@ interface State { screen: string; time: number; station: string; phase: string; 
 const read = (page: Page) => page.evaluate((): State => {
   const { kt } = window as any, s = kt.session, j = s.journey, g = s.guide() as Hint & { alightAt: string | null }, plan = kt.city.plan(j.station);
   const track = plan.platforms.flatMap((p: any) => p.tracks).find((t: any) => t.id === g.trackId), way = j.ride?.way;
-  const goal = j.ride ? null : track ? track.doors[4] : g.exit ? { x: g.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: 7.5 } : null;
+  const goal = j.ride ? null : track ? track.doors[4] : g.exit ? { x: g.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: plan.exitHall[g.exit].z0 + 7.5 } : null;
   return { screen: kt.screen, time: j.time, station: j.station, phase: j.phase, riding: !!j.ride, alight: !!j.ride?.alight, index: j.ride?.index ?? -1, x: j.pos.x, z: j.pos.z, goal, next: way ? way.stops[(j.ride.index + 1) % way.stops.length] : null, alightAt: g.alightAt, doorsOpen: false, to: s.trip.to };
 });
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/shots/tokyo-${name}.png` });
@@ -88,7 +88,7 @@ const steer = (page: Page) => page.evaluate(() => {
   const { kt } = window as any, j = kt.session?.journey;
   if (kt.screen !== 'main' || !j || j.ride) return null;
   const g = kt.session.guide(), plan = kt.city.plan(j.station), track = plan.platforms.flatMap((p: any) => p.tracks).find((t: any) => t.id === g.trackId);
-  const goal = track ? track.doors[4] : g.exit ? { x: g.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: 7.5 } : null;
+  const goal = track ? track.doors[4] : g.exit ? { x: g.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: plan.exitHall[g.exit].z0 + 7.5 } : null;
   if (!goal || (track && Math.hypot(goal.x - j.pos.x, goal.z - j.pos.z) < 0.9)) return null;
   const next = kt.pathTo(goal).find((p: any) => Math.hypot(p.x - j.pos.x, p.z - j.pos.z) > 0.5) ?? goal, x = next.x - j.pos.x, z = next.z - j.pos.z, l = Math.hypot(x, z), yaw = kt.stage.view.yaw, s = Math.sin(yaw), c = Math.cos(yaw);
   return { right: (-c * x + s * z) / l, forward: (s * x + c * z) / l };
@@ -97,7 +97,10 @@ const steer = (page: Page) => page.evaluate(() => {
 /** Taruh pemain di depan pintu yang ditunjuk panduan, dengan kereta masih lama. */
 const toPlatform = (page: Page) => page.evaluate(() => {
   const { kt } = window as any, s = kt.session, id = s.guide().trackId, t = kt.city.plan(s.journey.station).platforms.flatMap((p: any) => p.tracks).find((x: any) => x.id === id);
-  s.journey = { ...s.journey, pos: t.doors[4], path: [] };
+  // Tepat setelah satu kereta pergi, jadi yang berikutnya masih lama.
+  const at = kt.city.stopsAt.get(s.journey.station).find((x: any) => x.way.id === id), { headway } = at.way.service, first = at.way.phase + at.way.at[at.index];
+  const time = first + Math.ceil((s.journey.time - first) / headway) * headway + 46;
+  s.journey = { ...s.journey, time, pos: t.doors[4], path: [] };
 });
 /** Mainkan satu putaran melodi: pencet tepat saat bulatan masuk lingkaran. */
 const playSong = (page: Page, how: 'spasi' | 'sentuh') => page.evaluate((how) => new Promise<number>((done) => {
@@ -156,7 +159,7 @@ test('turun yang diminta sebelum tiba: karakter dan kamera melangkah dari kereta
 });
 
 test('menunggu di desktop: minigame muncul sendiri, spasi memainkan nada, dapat semangat dan stempel', async ({ page }) => {
-  const errors = await open(page, 'seed=7');
+  const errors = await open(page, 'seed=26');
   await page.getByRole('button', { name: /Perjalanan/ }).click();
   await page.evaluate(() => (window as any).kt.choose('0'));
   await toPlatform(page);
@@ -233,7 +236,7 @@ test.describe('HP', () => {
   });
 
   test('menunggu di HP: panel melodi bisa disentuh dan tidak menutupi analog', async ({ page }) => {
-    const errors = await open(page, 'seed=7');
+    const errors = await open(page, 'seed=26');
     await page.getByRole('button', { name: /Perjalanan/ }).tap();
     await page.getByRole('button', { name: 'Berangkat' }).tap();
     await toPlatform(page);

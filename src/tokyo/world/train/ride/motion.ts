@@ -5,6 +5,7 @@ import { type Clear, HANDOVER, type Span, gapTo } from './clear.ts';
 import type { RideState } from './index.ts';
 
 const BINS = 32, BIN = 40, WINDOW = BINS * BIN, SEGMENT = 1600, MEET = 700, NOWHERE = 1e5, OPPOSITE_X = 4.2;
+const CITY = -7, LIFT = 5.77; // tanah kota dari lantai kereta; naik penuh sampai setinggi rel (juga di shaders.ts)
 const RAMP_FROM = 240, CROSSING = 76; // tanah mulai naik setelah stasiun tampil; setengah panjang sungai
 export const SKY_STEP = 20; // detik game sebelum langit dihitung ulang
 const mod = (a: number, b: number) => a - Math.floor(a / b) * b;
@@ -30,7 +31,7 @@ export function createMotion(): Motion {
   const put = (v: THREE.Vector4, slot: 0 | 2, s: Span | null | undefined, trainZ0: number) => { v.setComponent(slot, s ? s.z0 - trainZ0 : NOWHERE); v.setComponent(slot + 1, s ? s.z1 - trainZ0 : -NOWHERE); };
   const claim = (slot: 0 | 2, c: Clear | null | undefined, trainZ0: number) => {
     put(clears, slot, c, trainZ0); put(tunnels, slot, c?.tunnel, trainZ0);
-    u.uKuat.value.setComponent(slot / 2, c ? 1 - THREE.MathUtils.smoothstep(gapTo(c, trainZ0), RAMP_FROM, HANDOVER) : 0);
+    u.uKuat.value.setComponent(slot / 2, c ? Math.max(0, (c.ground - 0.03 - CITY) / LIFT) * (1 - THREE.MathUtils.smoothstep(gapTo(c, trainZ0), RAMP_FROM, HANDOVER)) : 0);
   };
   const taken = (z: number) => (z + 32 > clears.x - CROSSING && z + 32 < clears.y + CROSSING) || (z + 32 > clears.z - CROSSING && z + 32 < clears.w + CROSSING);
   const layers: Layer[] = [];

@@ -29,7 +29,7 @@ export function createKitMaterial(atmos: Atmos, street: { ground: number; reach:
       #ifdef USE_INSTANCING
       at=instanceMatrix*at; face=instanceMatrix*face;
       #endif
-      vLow=vec2((modelMatrix*at).y,.72+.34*dot(normalize((modelMatrix*face).xyz),vec3(.55,.62,.56)));`,
+      vLow=vec2((modelMatrix*at).y-modelMatrix[3].y,.72+.34*dot(normalize((modelMatrix*face).xyz),vec3(.55,.62,.56)));`,
     head: 'varying float vGlow; varying vec2 vLow; uniform vec3 uStreet;', color: '',
     emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*(vGlow*(.12+.88*uLamp)+vec3(1.,.68,.44)*uLamp*uStreet.z*exp(-max(0.,vLow.x-uStreet.x)/uStreet.y)*vLow.y+.13*uDay*vLow.y);',
   });

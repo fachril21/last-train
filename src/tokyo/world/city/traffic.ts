@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Atmos } from './atmos.ts';
 import { createGlowPools, type GlowPoint } from './glow.ts';
 import { Kit } from './kit.ts';
-import { GROUND_Y, REACH, STREET, type Frame } from './streetFrame.ts';
+import { STREET, type Frame } from './streetFrame.ts';
 
 const PAINT = [0xf2f2ee, 0x2b2f3a, 0xb7bdc6, 0x9c2f2f, 0x2f5a8a, 0xe6c14a, 0x6f8f6a] as const;
 
@@ -19,7 +19,7 @@ export interface Traffic { readonly group: THREE.Group; update(dt: number): void
 
 export function createTraffic(f: Frame, material: THREE.Material, atmos: Atmos): Traffic {
   const count = Math.round(12 + f.crowd * 22), group = new THREE.Group(), mesh = new THREE.InstancedMesh(carGeometry(), material, count);
-  const z0 = f.z0 - REACH - 40, span = f.z1 - f.z0 + (REACH + 40) * 2, c = new THREE.Color(), m = new THREE.Matrix4(), lights: GlowPoint[] = [];
+  const z0 = f.r0, span = f.r1 - f.r0, c = new THREE.Color(), m = new THREE.Matrix4(), lights: GlowPoint[] = [];
   const cars = Array.from({ length: count }, (_, i) => {
     const side: 1 | -1 = i % 2 ? 1 : -1, lane = i % 4 < 2 ? 0 : 1, dir = (lane ? -side : side) as 1 | -1; // lajur kiri
     mesh.setColorAt(i, c.set(PAINT[Math.floor(f.rng() * PAINT.length)]!));
@@ -32,8 +32,8 @@ export function createTraffic(f: Frame, material: THREE.Material, atmos: Atmos):
     clock += dt;
     cars.forEach((car, i) => {
       const gone = (car.start + clock * car.speed) % span, z = car.dir > 0 ? z0 + gone : z0 + span - gone, s = car.size;
-      mesh.setMatrixAt(i, m.set(s * car.dir, 0, 0, car.x, 0, s, 0, GROUND_Y + 0.04, 0, 0, s * car.dir, z, 0, 0, 0, 1));
-      at.setXYZ(i * 2, car.x, GROUND_Y + 0.13, z + car.dir * 4.6); at.setXYZ(i * 2 + 1, car.x, GROUND_Y + 0.13, z - car.dir * 2.6);
+      mesh.setMatrixAt(i, m.set(s * car.dir, 0, 0, car.x, 0, s, 0, f.ground + 0.04, 0, 0, s * car.dir, z, 0, 0, 0, 1));
+      at.setXYZ(i * 2, car.x, f.ground + 0.13, z + car.dir * 4.6); at.setXYZ(i * 2 + 1, car.x, f.ground + 0.13, z - car.dir * 2.6);
     });
     mesh.instanceMatrix.needsUpdate = true; at.needsUpdate = true;
   };

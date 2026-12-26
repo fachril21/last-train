@@ -8,7 +8,7 @@ import { floorTexture, tactileTexture, wallTexture } from './theme.ts';
 /** Satu keluarga bahan untuk satu suasana cahaya: 'dalam' tetap terang, 'luar' ikut langit. */
 export interface Family { readonly atlas: THREE.MeshBasicMaterial; readonly tile: THREE.MeshBasicMaterial; readonly tactile: THREE.MeshBasicMaterial; readonly floor: THREE.MeshBasicMaterial; readonly fx: THREE.ShaderMaterial }
 export interface Materials {
-  readonly dalam: Family; readonly luar: Family; readonly bawah: Family;
+  readonly dalam: Family; readonly /** Lantai tiap aula, urut plan.halls: pantulannya bergantung letak dinding. */ lantai: readonly THREE.MeshBasicMaterial[]; readonly luar: Family; readonly bawah: Family;
   readonly glass: THREE.MeshBasicMaterial; readonly signs: THREE.MeshBasicMaterial; readonly plafon: THREE.MeshBasicMaterial;
   setTime(time: number): void;
   dispose(): void;
@@ -29,7 +29,7 @@ float soft = 0.10 + tc * 0.022;
 vec3 refl = vec3(0.0);
 #ifdef HALL
   float tw = (rr.z > 0.0 ? uRect.w - vFloor.z : uRect.z - vFloor.z) / (abs(rr.z) < 0.0005 ? 0.0005 : rr.z);
-  float dz = abs(mod(hit.y - 0.25, 4.5) - 2.25);
+  float dz = abs(mod(hit.y - uRect.z - 0.25, 4.5) - 2.25);
   float dx = abs(mod(hit.x, 8.0) - 4.0);
   float strip = (1.0 - smoothstep(0.12, 0.12 + soft * 2.0, dz)) * (1.0 - smoothstep(3.1, 3.3 + soft, dx));
   vec3 up = vec3(0.16, 0.17, 0.2) + vec3(1.5, 1.45, 1.32) * strip;
@@ -84,14 +84,14 @@ function fxMaterial(): THREE.ShaderMaterial {
   });
 }
 
-export interface MaterialInput { readonly atlas: Atlas; readonly theme: Theme; readonly seed: number; readonly hall: Rect; readonly stripLuar: Point; readonly stripBawah: Point; readonly wall: THREE.Texture }
+export interface MaterialInput { readonly atlas: Atlas; readonly theme: Theme; readonly seed: number; readonly halls: readonly { readonly rect: Rect; readonly wall: THREE.Texture }[]; readonly ceiling: number; readonly stripLuar: Point; readonly stripBawah: Point }
 
 export function createMaterials(o: MaterialInput): Materials {
   const floorMap = floorTexture(o.theme, o.seed), wallMap = wallTexture(o.theme, o.seed), tactileMap = tactileTexture();
   const basic = (map: THREE.Texture, offset = 0) => new THREE.MeshBasicMaterial({ map, vertexColors: true, polygonOffset: offset !== 0, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
   const strip = (p: Point): Rect => ({ x0: p.x, x1: 0, z0: p.z, z1: 0 }); // titik nol pola lampu peron
   const family = (floor: THREE.MeshBasicMaterial): Family => ({ atlas: fadeNear(basic(o.atlas.texture), 0.9, 2.2), tile: fadeNear(basic(wallMap), 0.9, 2.2), tactile: basic(tactileMap, -2), floor, fx: fxMaterial() });
-  const dalam = family(floorMaterial({ map: floorMap, ceil: 4.6, rect: o.hall, gloss: 1, wall: o.wall }));
+  const lantai = o.halls.map((h) => floorMaterial({ map: floorMap, ceil: o.ceiling, rect: h.rect, gloss: 1, wall: h.wall })), dalam = family(lantai[0]!);
   const luar = family(floorMaterial({ map: floorMap, ceil: 3.4, rect: strip(o.stripLuar), gloss: 0.45, wall: null }));
   const bawah = family(floorMaterial({ map: floorMap, ceil: 4, rect: strip(o.stripBawah), gloss: 0.85, wall: null }));
   const signs = fadeNear(basic(o.atlas.texture), 3, 5.2);
@@ -99,20 +99,21 @@ export function createMaterials(o: MaterialInput): Materials {
   const glass = new THREE.MeshBasicMaterial({ color: '#a9d3e6', transparent: true, opacity: 0.14, depthWrite: false });
   const night = new THREE.Color('#6d74a0'), tint = new THREE.Color();
   return {
-    dalam, luar, bawah, glass, signs, plafon,
+    dalam, lantai, luar, bawah, glass, signs, plafon,
     setTime(time) {
       const sky = skyAt(time);
       tint.copy(night).lerp(sky.sun, 0.25 * (1 - sky.lamps)).lerp(WHITE_COLOR, Math.min(1, sky.day * 1.1) * 0.95);
       luar.atlas.color.copy(tint);
       for (const m of [luar.tile, luar.tactile, luar.floor]) m.color.copy(tint).lerp(LAMP_LIT, sky.lamps * 0.72); // di bawah atap peron lampu yang berkuasa
       const hall = 0.94 + sky.day * 0.06;
-      for (const m of [dalam.atlas, dalam.tile, dalam.floor, dalam.tactile]) m.color.setRGB(hall, hall * (0.97 + sky.day * 0.03), hall * (0.92 + sky.day * 0.08));
+      for (const m of [dalam.atlas, dalam.tile, dalam.tactile, ...lantai]) m.color.setRGB(hall, hall * (0.97 + sky.day * 0.03), hall * (0.92 + sky.day * 0.08));
       luar.fx.uniforms['uGlow']!.value = 0.12 + sky.lamps * 0.88;
       glass.opacity = 0.1 + sky.lamps * 0.12;
     },
     dispose() {
       for (const f of [dalam, luar, bawah]) for (const m of [f.atlas, f.tile, f.tactile, f.floor, f.fx]) m.dispose();
-      for (const t of [floorMap, wallMap, tactileMap, o.atlas.texture, o.wall]) t.dispose();
+      for (const m of lantai) m.dispose();
+      for (const t of [floorMap, wallMap, tactileMap, o.atlas.texture, ...o.halls.map((h) => h.wall)]) t.dispose();
       glass.dispose(); signs.dispose(); plafon.dispose();
     },
   };

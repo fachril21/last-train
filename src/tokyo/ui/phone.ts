@@ -105,7 +105,7 @@ export function createPhone(data: { stations: readonly Station[]; lines: readonl
       view = v;
       setText(ui.time, clock(v.time));
       putHead(`${here}>${v.trip.to.id}|${v.trip.exit}|${v.trip.deadline}|${playing}`, () => tripHead(v.trip, here, playing));
-      show(ui.hint, v.firstTime);
+      setText(ui.hint, v.firstTime ? `${v.mood} Rute HP aman, tapi jarang jadi yang paling cepat.` : v.mood);
       show(ui.again, playing);
       show(ui.quit, playing);
       setText(ui.go, playing ? 'Pakai' : 'Berangkat');

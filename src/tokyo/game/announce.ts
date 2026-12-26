@@ -1,6 +1,7 @@
 import type { Announcement } from '../audio/kalimat.ts';
 import { type City, callOf } from '../core/city.ts';
-import { currentCall, facingTrack } from '../core/journey.ts';
+import { isFull, loadsOf } from '../core/kepadatan.ts';
+import { currentCall, facingTrack, trainAt } from '../core/journey.ts';
 import { directionIds } from '../core/plan.ts';
 import type { StationId } from '../types.ts';
 import type { Session, Signal } from './session.ts';
@@ -15,9 +16,13 @@ function transfersAt(city: City, station: StationId, except: string): string[] {
 /** Pengumuman yang terdengar untuk satu kejadian. null = tidak ada. */
 export function announcementFor(signal: Signal, s: Session): Announcement | null {
   const { city, trip, journey: j } = s, track = j.ride ? null : facingTrack(city, j);
+  const shut = trip.closure?.station === j.station ? trip.closure : null;
+  if (signal === 'turun' && shut) return { kind: 'tutup', track: city.plan(j.station).platforms.find((p) => p.service.id === shut.serviceId)!.tracks[0].number };
   if (signal === 'gangguan') return { kind: 'gangguan', line: trip.delay!.lineId, minutes: Math.round(trip.delay!.seconds / 60) };
   if (track) {
     const { service } = track, toward = directionIds(service, track.dir, j.station).filter((id) => id !== j.station); // kosong = berakhir di sini
+    const train = signal === 'pintu' ? trainAt(city, j.station, track, j.time, trip.delay) : null;
+    if (train) return loadsOf(city, train).every(isFull) ? { kind: 'penuh', track: track.number } : null;
     if (signal === 'masuk') return { kind: 'datang', track: track.number, line: service.line.id, service: service.kind, toward };
     return signal === 'berangkat' ? { kind: 'menutup', track: track.number } : null;
   }

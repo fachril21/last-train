@@ -1,4 +1,5 @@
 import { Mesher, type Paint } from '../builder.ts';
+import { TUNNEL_TOP } from './clear.ts';
 
 const p = (color: number, part = 0, extra = 0): Paint => ({ color, tint: part, glow: extra });
 const raw = () => new Mesher(false);
@@ -100,7 +101,7 @@ export function anchors(): Mesher {
 }
 
 export function tunnel(): Mesher {
-  const m = raw(), z0 = 32 - 260, z1 = 32 + 260, wallPaint = p(0x77746c), W = 6.6, TOP = 4.9;
+  const m = raw(), z0 = 32 - 260, z1 = 32 + 260, wallPaint = p(0x77746c), W = 6.6, TOP = TUNNEL_TOP;
   m.quad([-W, DECK_Y, z1], [W, DECK_Y, z1], [W, DECK_Y, z0], [-W, DECK_Y, z0], p(0xffffff, 1));
   m.quad([-W, TOP, z0], [W, TOP, z0], [W, TOP, z1], [-W, TOP, z1], p(0x4d4b47));
   m.quad([-W, DECK_Y, z1], [-W, DECK_Y, z0], [-W, TOP, z0], [-W, TOP, z1], wallPaint).quad([W, DECK_Y, z0], [W, DECK_Y, z1], [W, TOP, z1], [W, TOP, z0], wallPaint);
@@ -112,10 +113,10 @@ export const RIB_STEP = 6;
 /** Asal di x 2.2, x positif = ke arah kereta. Bagian: 0 tiang, 1 dinding rapat, 2 lampu. */
 export function rib(): Mesher {
   const m = raw(), steel = p(0x5f6f6c, 0), panel = p(0x8d897f, 1), lamp = p(0xffe2b0, 2, 1);
-  m.box(-0.17, -0.13, -1.2, 4.9, -0.17, 0.17, steel, 'xXzZ').box(0.03, 0.07, -1.2, 4.9, -0.17, 0.17, steel, 'xXzZ').box(-0.13, 0.03, -1.2, 4.9, -0.02, 0.02, steel, 'zZ');
-  m.box(-0.2, 0.1, 3.9, 4.35, -3, 3, steel, 'xXy').box(-0.1, 0.0, -1.2, -0.55, -3, 3, p(0x5a5852, 0), 'xXY');
-  m.quad([-0.3, -1.2, 3], [-0.3, -1.2, -3], [-0.3, 4.4, -3], [-0.3, 4.4, 3], panel).quad([-0.3, 4.4, 3], [-0.3, 4.4, -3], [2.2, 4.75, -3], [2.2, 4.75, 3], panel);
-  m.box(-0.3, 0.02, -1.2, 4.45, -0.28, 0.28, p(0xa29d91, 1), 'XzZ');
+  m.box(-0.17, -0.13, -1.2, TUNNEL_TOP, -0.17, 0.17, steel, 'xXzZ').box(0.03, 0.07, -1.2, TUNNEL_TOP, -0.17, 0.17, steel, 'xXzZ').box(-0.13, 0.03, -1.2, TUNNEL_TOP, -0.02, 0.02, steel, 'zZ');
+  m.box(-0.2, 0.1, 3.1, 3.5, -3, 3, steel, 'xXy').box(-0.1, 0.0, -1.2, -0.55, -3, 3, p(0x5a5852, 0), 'xXY');
+  m.quad([-0.3, -1.2, 3], [-0.3, -1.2, -3], [-0.3, 3.45, -3], [-0.3, 3.45, 3], panel).quad([-0.3, 3.45, 3], [-0.3, 3.45, -3], [2.2, 3.75, -3], [2.2, 3.75, 3], panel);
+  m.box(-0.3, 0.02, -1.2, 3.5, -0.28, 0.28, p(0xa29d91, 1), 'XzZ');
   for (const [y, c] of [[0.35, 0x232326], [0.55, 0x8a3f22], [0.75, 0x232326], [2.75, 0x3b5a78]] as const) m.box(-0.29, -0.17, y - 0.05, y + 0.05, -3, 3, p(c, 1), 'XYy');
   return m.box(-0.12, 0.06, 2.28, 2.46, -1.1, 1.1, lamp, 'XYyzZ');
 }

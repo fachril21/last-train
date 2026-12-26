@@ -50,8 +50,11 @@ export interface Track {
 export interface Platform {
   readonly service: Service;
   readonly wing: 'selatan' | 'utara'; // selatan: z positif dari aula; utara: z negatif
-  readonly area: Rect; // lantai peron, tinggi PLATFORM_Y
-  readonly stair: Rect; // tangga dari aula (y 0) ke peron (y PLATFORM_Y)
+  readonly y: number; // tinggi lantai peron; aula selalu 0. Negatif = di bawah aula, positif = layang
+  readonly area: Rect; // lantai peron
+  readonly stair: Rect; // tangga ke aula utama
+  readonly far: Rect | null; // tangga di ujung satunya, ke aula kedua. Panjangnya sama dengan stair
+  readonly closed?: 'dekat' | 'jauh'; // tangga yang ditutup perbaikan: stair ('dekat') atau far ('jauh')
   readonly trainZ0: number; // ujung gerbong 0 (z terkecil)
   readonly tracks: readonly [Track, Track];
 }
@@ -61,10 +64,15 @@ export interface Prop { readonly kind: PropKind; readonly rect: Rect; readonly y
 export interface StationPlan {
   readonly station: Station;
   readonly seed: number;
-  readonly hall: Rect; // lantai aula, y 0
+  readonly hall: Rect; // aula utama, y 0, z 0..HALL_DEPTH
+  readonly halls: readonly Rect[]; // hall lalu aula ujung selatan dan/atau utara (rentang x sama, y 0)
+  readonly enclosed: boolean; // aulanya di bawah tanah: tanpa jendela, langit, atau kota
+  readonly riders: number; // ribu orang per hari
   readonly platforms: readonly Platform[];
   readonly props: readonly Prop[];
   readonly gates: Readonly<Record<ExitSide, number>>; // x baris gerbang tiket
+  readonly exitHall: Readonly<Record<ExitSide, Rect>>; // aula tempat pintu keluar itu berada; aula tanpa pintu tidak punya baris gerbang
+  readonly exitNames: Readonly<Record<ExitSide, string>>;
   readonly bounds: Rect;
 }
 

@@ -8,7 +8,9 @@ export type Announcement =
   | { readonly kind: 'berangkat'; readonly line: LineId; readonly service: Kind; readonly toward: readonly StationId[]; readonly next: StationId } // di kereta, setelah berangkat
   | { readonly kind: 'berikutnya'; readonly station: StationId; readonly transfers: readonly LineId[] } // di kereta, menjelang stasiun
   | { readonly kind: 'terakhir'; readonly station: StationId } // stasiun akhir
-  | { readonly kind: 'gangguan'; readonly line: LineId; readonly minutes: number };
+  | { readonly kind: 'gangguan'; readonly line: LineId; readonly minutes: number }
+  | { readonly kind: 'tutup'; readonly track: number } // tangga ke peron itu ditutup, pakai yang di ujung satunya
+  | { readonly kind: 'penuh'; readonly track: number }; // semua gerbong penuh
 
 /** clips = urutan berkas public/suara/<suara>/<id>.mp3; ja = kalimat utuh; id = terjemahan untuk layar. */
 export interface Sentence { readonly clips: readonly string[]; readonly ja: string; readonly id: string }
@@ -33,6 +35,8 @@ const PHRASES = {
   oshirase: clip('お客様にお知らせいたします', 'おきゃくさまに おしらせ いたします。'), tadaima: clip('ただいま', 'ただいま、'),
   okure: clip('遅れて運転しております', 'おくれて うんてんして おります。'),
   maaf: clip('ご迷惑をおかけいたしますことを、お詫びいたします', 'ごめいわくお おかけいたしますことお、おわび いたします。'),
+  kaidan: clip('階段は、工事のため通行止めです', 'かいだんわ、こうじのため、つうこうどめです。'), hantai: clip('反対側の階段をご利用ください', 'はんたいがわの かいだんお ごりよう ください。'),
+  konzatsu: clip('電車は、大変混雑しております', 'でんしゃわ、たいへん こんざつして おります。'), 'tsugi-densha': clip('次の電車をご利用ください', 'つぎの でんしゃお ごりよう ください。'),
 } as const satisfies Record<string, Clip>;
 type Phrase = keyof typeof PHRASES;
 
@@ -77,6 +81,8 @@ function partsOf(a: Announcement): Part[] {
     case 'berangkat': return departed(a);
     case 'berikutnya': return nextStop(a);
     case 'terakhir': return ['mamonaku', 'jeda', 'shuten', 'jeda', ...twice(a.station), 'titik', 'wasuremono', 'titik', 'terimakasih'];
+    case 'tutup': return ['oshirase', 'titik', `no-${a.track}`, 'jeda', 'kaidan', 'titik', 'hantai'];
+    case 'penuh': return [`no-${a.track}`, 'jeda', 'konzatsu', 'titik', 'tsugi-densha'];
     case 'gangguan': return ['oshirase', 'titik', `jalur-${a.line}-wa`, 'jeda', 'tadaima', 'jeda', `menit-${minutesOf(a.minutes)}`, 'okure', 'titik', 'maaf'];
   }
 }
@@ -94,6 +100,8 @@ function translate(a: Announcement): string {
     case 'berangkat': return `Ini ${serviceOf(a.service)} ${lineOf(a.line)}${via(a.toward)}. Berikutnya ${nameOf(a.next)}.`;
     case 'berikutnya': return `Sebentar lagi ${nameOf(a.station)}.${a.transfers.length ? ` Pindah di sini untuk ${a.transfers.map(lineOf).join(', ')}.` : ''}`;
     case 'terakhir': return `Sebentar lagi stasiun terakhir, ${nameOf(a.station)}. Jangan sampai ada barang yang tertinggal. Terima kasih sudah naik.`;
+    case 'tutup': return `Perhatian: tangga ke peron ${a.track} ditutup karena perbaikan. Silakan pakai tangga di ujung satunya.`;
+    case 'penuh': return `Kereta di peron ${a.track} penuh sekali. Silakan naik kereta berikutnya.`;
     case 'gangguan': return `Perhatian: ${lineOf(a.line)} terlambat sekitar ${minutesOf(a.minutes)} menit. Kami mohon maaf.`;
   }
 }

@@ -1,7 +1,7 @@
-import { type Prop, HALL_CEILING, HALL_DEPTH } from '../../types.ts';
+import { type Prop, HALL_DEPTH } from '../../types.ts';
 import { type Batch, Frame, type Fx, type RGB, dim, frameOf, rgb } from './batch.ts';
-import { DARK, type HallLayers, type Kit, LAMP, STEEL } from './kit.ts';
-import { shop, staff } from './shops.ts';
+import { DARK, type HallKit, type HallLayers, type Kit, LAMP, STEEL, barrier, staff } from './kit.ts';
+import { shop, shutter } from './shops.ts';
 
 const METAL = rgb('#d5dae0'), GO: RGB = [0.2, 1.1, 0.6], BLUE: RGB = [0.25, 0.65, 1.2];
 
@@ -43,10 +43,10 @@ function fences(L: HallLayers, x: number): void {
     new Frame(x + 0.5, z1, 0, -1).panel(L.glass, 0, z1 - z0, 0.12, 1.25, 0); new Frame(x + 0.5, z0, 0, 1).panel(L.glass, 0, z1 - z0, 0.12, 1.25, 0);
   }
 }
-function gateHeader(L: HallLayers, k: Kit, x: number): void {
+function gateHeader(L: HallLayers, k: HallKit, x: number): void {
   const b = L.signs;
   b.box(x + 0.35, x + 0.65, 2.95, 3.62, 2.1, 12.9, k.deep, 0.9, true); b.box(x + 0.33, x + 0.67, 2.9, 2.96, 2.1, 12.9, LAMP, 1, true);
-  for (const z of [2.3, 12.6]) L.main.box(x + 0.42, x + 0.58, 0, HALL_CEILING, z - 0.08, z + 0.08, STEEL);
+  for (const z of [2.3, 12.6]) L.main.box(x + 0.42, x + 0.58, 0, k.room.ceiling, z - 0.08, z + 0.08, STEEL);
   for (const f of [new Frame(x + 0.66, 7.5 + 3.9, 0, -1), new Frame(x + 0.34, 7.5 - 3.9, 0, 1)]) {
     f.panel(b, 0, 2.5, 3.02, 3.56, -0.01, k.atlas.uv('gerbang'), [1.1, 1.1, 1.1]);
     f.panel(b, 2.9, 4.9, 3.0, 3.58, -0.01, k.atlas.uv('stasiun'), [1.1, 1.1, 1.1]);
@@ -83,13 +83,14 @@ function lockers(L: HallLayers, k: Kit, p: Prop): void {
   L.fx.shadow(p.rect.x0, p.rect.x1, p.rect.z0, p.rect.z1, 0, 0.5);
 }
 
-export function buildHallProps(L: HallLayers, k: Kit): void {
-  gateRow(L, k, k.plan.gates.barat, true); gateRow(L, k, k.plan.gates.timur, false);
-  gateHeader(L, k, k.plan.gates.barat); gateHeader(L, k, k.plan.gates.timur);
-  for (const p of k.plan.props) {
-    if (p.y !== 0) continue;
+const QUIET = 70; // ribu penumpang per hari; di bawah ini sebagian toko tutup
+export function buildHallProps(L: HallLayers, k: HallKit): void {
+  const { room } = k;
+  for (const [x, on, isWest] of [[k.plan.gates.barat, room.hasWest, true], [k.plan.gates.timur, room.hasEast, false]] as const) if (on) { gateRow(L, k, x, isWest); gateHeader(L, k, x); }
+  for (const m of room.mouths) if (m.isClosed) barrier(L.main, m.isSouth ? new Frame(m.rect.x1, HALL_DEPTH, -1, 0) : new Frame(m.rect.x0, 0, 1, 0), 0);
+  for (const p of room.props) {
     switch (p.kind) {
-      case 'toko': shop(L.main, L.fx, k, p); L.fx.shadow(p.rect.x0, p.rect.x1, p.rect.z0, p.rect.z1, 0, 0.3, 0.5); break;
+      case 'toko': if (k.plan.riders < QUIET && p.seed % 5 < 2) shutter(L.main, k, p); else shop(L.main, L.fx, k, p); L.fx.shadow(p.rect.x0, p.rect.x1, p.rect.z0, p.rect.z1, 0, 0.3, 0.5); break;
       case 'mesin-minuman': { const f = frameOf(p); for (let i = 0; i < 3; i++) vending(L.main, L.fx, k, f, i, 0, (p.seed + i) % 3); L.fx.shadow(p.rect.x0, p.rect.x1, p.rect.z0, p.rect.z1, 0, 0.5); bin(L.main, f, 3.05, 0); break; }
       case 'petugas': booth(L, k, p); break;
       case 'mesin-tiket': ticketMachines(L, k, p); break;

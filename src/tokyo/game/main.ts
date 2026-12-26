@@ -22,7 +22,7 @@ import { SongPlayer } from './song-player.ts';
 import { Stage } from './stage.ts';
 import { readProgress, saveProgress } from './storage.ts';
 import { trainsNow } from './trains-map.ts';
-import { departureRows, playView, rivalView, tripCard } from './views.ts';
+import { departureRows, moodAt, playView, rivalView, tripCard } from './views.ts';
 
 const STEP = 1 / 60, MAX_FRAME = 0.1, UI_EVERY = 0.1, TITLE_TIME = 19.6 * 3600, TITLE_SPEED = 30, SLOW_FRAME = 0.026;
 type Screen = 'judul' | 'rencana' | 'main' | 'hasil';
@@ -96,6 +96,7 @@ function begin(mode: Mode, code?: string): void {
 function open(next: Session): void {
   audio.unlock();
   session = next; screen = 'rencana'; phoneOpen = true; pending = {}; stored = 0;
+  stage.city = next.city;
   song.stop(); skipView.stop(); topView = false; stage.setTop(false); stage.reset(); controls.release();
   requestAnimationFrame(() => requestAnimationFrame(() => stage.prewarm(renderer))); // setelah layar HP tampil
   ui.showResult(null); ui.showPlay(null);
@@ -106,7 +107,7 @@ function open(next: Session): void {
 function showPhone(): void {
   if (!session || !phoneOpen) { ui.showPhone(null); return; }
   const { trip, journey, mode, legs, routes } = session, chosen = routes.findIndex((r) => r.legs[0]?.way.id === legs[0]?.way.id && r.legs.length === legs.length);
-  ui.showPhone({ trip: tripCard(city, trip, mode), time: journey.time, hereId: journey.station, routes: session.routeCards(), chosen: legs.length && chosen >= 0 ? String(chosen) : null, firstTime: readProgress().trips === 0, help: session.help });
+  ui.showPhone({ trip: tripCard(city, trip, mode), time: journey.time, hereId: journey.station, routes: session.routeCards(), chosen: legs.length && chosen >= 0 ? String(chosen) : null, firstTime: readProgress().trips === 0, help: session.help, mood: moodAt(journey.time) });
   if (screen !== 'rencana') return;
   cityView.showRoute(session.routeCards()[0]?.legs.map((l) => ({ lineId: l.lineId, stops: l.stopIds })) ?? null);
   cityView.setMarkers([trip.from, trip.to].map((id, i) => ({ id: String(i), station: id, color: i ? '#f08a24' : '#ffffff', label: city.stations.get(id)!.name })));
@@ -168,7 +169,7 @@ function play(dt: number): void {
   }
   if (screen !== 'main') { song.stop(); return; }
   song.update(session, dt, phoneOpen);
-  const { trip, journey: j } = session, s = session;
+  const { trip, journey: j, city } = session, s = session;
   stage.update(trip, j, s.guide(), () => departureRows(city, trip, j), s.ghost, dt);
   const here = platformAt(city.plan(j.station), j.pos), crowd = crowdAt(city.stations.get(j.station)!.crowd, j.time);
   audio.setScene({ place: j.ride ? (j.ride.way.service.line.underground ? 'terowongan' : 'kereta') : here ? 'peron' : 'aula', crowd, night: 1 - daylight(j.time), speed: j.ride ? 1 : 0 });
@@ -219,4 +220,4 @@ renderer.setAnimationLoop(() => {
 
 resize();
 showTitle();
-if (debug) Object.assign(window, { kt: { get session() { return session; }, get screen() { return screen; }, get ratio() { return ratio; }, renderer, stage, city, song, queue, choose: chooseRoute, pathTo: (to: Point) => (session ? findPath(city.grid(session.journey.station), session.journey.pos, to) : []) } });
+if (debug) Object.assign(window, { kt: { get session() { return session; }, get screen() { return screen; }, get ratio() { return ratio; }, renderer, stage, get city() { return session?.city ?? city; }, song, queue, choose: chooseRoute, pathTo: (to: Point) => (session ? findPath(city.grid(session.journey.station), session.journey.pos, to) : []) } });

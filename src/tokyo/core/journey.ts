@@ -4,6 +4,8 @@ import { distance, findPath, follow, nearestIndex, slide } from './move.ts';
 import { platformAt } from './plan.ts';
 import { ANY_PACE, type Leg, type Origin, findRoute } from './router.ts';
 import type { Trip } from './trips.ts';
+import { isFull, loadsOf } from './kepadatan.ts';
+import { type Goal, walkIn } from './walk.ts';
 
 export const WALK_SPEED = 3.4, RUN_SPEED = 6, STAMINA_SECONDS = 6, STAMINA_RECOVERY = 10;
 const WAIT_SECONDS = 6; // menunggu selama apa pun terasa kira-kira selama ini, sebelum keretanya terlihat
@@ -32,9 +34,9 @@ export interface Input { readonly move: Point; readonly run: boolean; readonly t
 export const IDLE: Input = { move: { x: 0, z: 0 }, run: false };
 
 export function startJourney(city: City, trip: Trip): Journey {
-  const plan = city.plan(trip.from);
+  const plan = city.plan(trip.from), hall = plan.exitHall.barat;
   return {
-    phase: 'station', time: trip.start, real: 0, station: trip.from, pos: { x: plan.gates.barat + START_INSIDE, z: 7.5 }, path: [], stamina: 1, exhausted: false, running: false, moving: false,
+    phase: 'station', time: trip.start, real: 0, station: trip.from, pos: { x: plan.gates.barat + START_INSIDE, z: hall.z0 + 7.5 }, path: [], stamina: 1, exhausted: false, running: false, moving: false,
     waiting: false, waitRate: SCALE.wait, pace: 1, spirit: 0, ride: null, ridden: [], marks: [{ time: trip.start, station: trip.from }], platformSince: null, checked: trip.start,
   };
 }
@@ -55,6 +57,18 @@ function nearDoor(city: City, j: Journey): { track: Track; door: number } | null
 }
 
 export function boardable(city: City, trip: Trip, j: Journey): { train: Departure; car: number } | null {
+  const at = atDoor(city, trip, j);
+  return at && !isFull(loadsOf(city, at.train)[at.car]!) ? at : null;
+}
+
+/** Pemain di depan pintu terbuka, tapi gerbongnya penuh. 'semua' = tunggu kereta berikutnya. */
+export function crowdedOut(city: City, trip: Trip, j: Journey): 'gerbong' | 'semua' | null {
+  const at = atDoor(city, trip, j), loads = at && loadsOf(city, at.train);
+  return !loads || !isFull(loads[at.car]!) ? null : loads.every(isFull) ? 'semua' : 'gerbong';
+}
+
+/** Kereta dengan pintu terbuka tepat di depan pemain. */
+function atDoor(city: City, trip: Trip, j: Journey): { train: Departure; car: number } | null {
   if (j.phase !== 'station') return null;
   const near = nearDoor(city, j), train = near && trainAt(city, j.station, near.track, j.time, trip.delay);
   if (!near || !train || j.time < train.arr || j.time >= train.dep || isTerminus(train) || !goesOn(train)) return null;
@@ -137,7 +151,7 @@ function act(city: City, trip: Trip, j: Journey, input: Input, dt: number): Jour
 }
 
 export function originOf(city: City, j: Journey): Origin {
-  return { station: j.station, time: j.time, serviceId: platformAt(city.plan(j.station), j.pos)?.service.id ?? null };
+  return { station: j.station, time: j.time, serviceId: platformAt(city.plan(j.station), j.pos)?.service.id ?? null, pos: j.pos };
 }
 
 function hasHope(city: City, trip: Trip, j: Journey): boolean {
@@ -166,13 +180,23 @@ function walk(city: City, trip: Trip, j: Journey, input: Input, dt: number): Jou
 
 /** Sampai = melewati gerbang tiket di pintu keluar yang benar. */
 function isOut(city: City, trip: Trip, j: Journey): boolean {
-  if (j.station !== trip.to || j.pos.z < 0 || j.pos.z > 14) return false;
-  const { gates } = city.plan(j.station);
+  if (j.station !== trip.to) return false;
+  const { gates, exitHall } = city.plan(j.station), { z0, z1 } = exitHall[trip.exit];
+  if (j.pos.z < z0 || j.pos.z > z1) return false;
   return trip.exit === 'barat' ? j.pos.x < gates.barat : j.pos.x > gates.timur + 1;
 }
 
-/** Gerbong yang paling dekat tangga untuk layanan ini di stasiun ini. */
-export function nearestCar(city: City, station: StationId, serviceId: string): number | null {
-  const p = city.plan(station).platforms.find((q) => q.service.id === serviceId);
-  return p ? (p.wing === 'selatan' ? 0 : CARS - 1) : null;
+/** Gerbong yang paling dekat tangga menuju tujuan berikutnya di stasiun ini. goal null = tangga ke aula utama. */
+export function nearestCar(city: City, station: StationId, serviceId: string, goal: Goal | null = null): number | null {
+  const plan = city.plan(station), p = plan.platforms.find((q) => q.service.id === serviceId);
+  if (!p) return null;
+  const far = goal ? walkIn(plan, p, goal, 0).end === 'jauh' : p.closed === 'dekat';
+  return (p.wing === 'selatan') === far ? CARS - 1 : 0;
+}
+
+/** Ke mana pemain setelah turun di `station`: peron ruas berikutnya, atau pintu keluar di tujuan. */
+export function goalAt(city: City, trip: Trip, legs: readonly Leg[], station: StationId): Goal | null {
+  if (station === trip.to) return { exit: trip.exit };
+  const next = legs.find((l) => l.from === station), platform = next && city.plan(station).platforms.find((p) => p.service.id === next.way.service.id);
+  return platform ? { platform } : null;
 }

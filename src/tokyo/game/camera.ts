@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { CAR_LENGTH, HALL_CEILING, HALL_DEPTH, PLATFORM_Y, type Point, type StationPlan } from '../types.ts';
+import { CAR_LENGTH, type Point, type Rect, type StationPlan } from '../types.ts';
 import { heightAt } from '../core/plan.ts';
+import { ceilingOf } from '../world/station/papan.ts';
 
 const DISTANCE = 6.5, MIN_DISTANCE = 1.8, TOP_HEIGHT = 34, TOP_BACK = 15, FOLLOW_DELAY = 1.2;
 const PITCH = 0.32, MIN_PITCH = -0.1, MAX_PITCH = 1.1, DRAG = 0.005, PATH_TURN = 1.8, MANUAL_TURN = 0.9;
@@ -72,7 +73,7 @@ export class FollowCamera {
     while (d > MIN_DISTANCE && !isClear(plan, place(d), look.x)) d -= 0.25;
     this.reach = d < this.reach ? d : Math.min(d, this.reach + dt * 5);
     camera.position.copy(place(this.reach));
-    camera.position.y = Math.max(camera.position.y, heightAt(camera.position.z) + 0.4);
+    camera.position.y = Math.max(camera.position.y, heightAt(plan, camera.position.z) + 0.4);
     camera.lookAt(look.x + Math.sin(this.yaw) * 1.5, look.y + 1.55, look.z + Math.cos(this.yaw) * 1.5);
   }
 
@@ -94,12 +95,12 @@ export class FollowCamera {
 
 /** Ruang yang boleh ditempati kamera: aula, atau lorong tangga + peron + relnya. */
 function isClear(plan: StationPlan, v: THREE.Vector3, playerX: number): boolean {
-  const pad = 0.4, { hall, gates } = plan;
+  const pad = 0.4, { gates, exitHall } = plan, hall = plan.halls.find((h) => v.z > h.z0 && v.z < h.z1), has = (h: Rect) => v.z > h.z0 && v.z < h.z1;
   // Papan di atas gerbang menutup pandangan, jadi kamera tetap di sisi pemain.
-  if ((playerX > gates.barat + 1 && v.x < gates.barat + 1.4) || (playerX < gates.timur && v.x > gates.timur - 0.4)) return false;
-  if (v.z > pad && v.z < HALL_DEPTH - pad) return v.x > hall.x0 + pad && v.x < hall.x1 - pad && v.y < HALL_CEILING - 0.3;
-  return plan.platforms.some(({ stair: s, area: a, service }) => {
-    if (v.x > s.x0 + 0.2 && v.x < s.x1 - 0.2 && v.z >= s.z0 - pad && v.z <= s.z1 + pad) return v.y < heightAt(v.z) + 4;
-    return v.x > a.x0 - 3 && v.x < a.x1 + 3 && v.z > a.z0 + pad && v.z < a.z1 - pad && v.y < PLATFORM_Y + (service.line.underground ? 3.9 : 4.2);
+  if ((has(exitHall.barat) && playerX > gates.barat + 1 && v.x < gates.barat + 1.4) || (has(exitHall.timur) && playerX < gates.timur && v.x > gates.timur - 0.4)) return false;
+  if (hall && v.z > hall.z0 + pad && v.z < hall.z1 - pad) return v.x > hall.x0 + pad && v.x < hall.x1 - pad && v.y < ceilingOf(plan) - 0.3;
+  return plan.platforms.some(({ stair, far, area: a, service, y }) => {
+    for (const s of far ? [stair, far] : [stair]) if (v.x > s.x0 + 0.2 && v.x < s.x1 - 0.2 && v.z >= s.z0 - pad && v.z <= s.z1 + pad) return v.y < heightAt(plan, v.z) + 4;
+    return v.x > a.x0 - 3 && v.x < a.x1 + 3 && v.z > a.z0 + pad && v.z < a.z1 - pad && v.y < y + (service.line.underground ? 3.9 : 4.2);
   });
 }

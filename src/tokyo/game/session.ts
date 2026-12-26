@@ -3,8 +3,9 @@ import type { StationId } from '../types.ts';
 import { formatClock } from '../../core/time.ts';
 import { type Challenge, encodeChallenge } from '../core/challenge.ts';
 import { type City, callOf, isTerminus, nextDeparture } from '../core/city.ts';
-import { APPROACH, type Input, type Journey, boardable, canWait, currentCall, facingTrack, nearestCar, startJourney, step, trainAt } from '../core/journey.ts';
+import { APPROACH, type Input, type Journey, boardable, canWait, currentCall, facingTrack, goalAt, nearestCar, startJourney, step, trainAt } from '../core/journey.ts';
 import { type Leg, type Route, findRoute, BEST_PACE } from '../core/router.ts';
+import { withClosure } from '../core/tutup.ts';
 import { lossesOf } from '../core/summary.ts';
 import { type Trip, type TripMode, createTrip, dailySeed } from '../core/trips.ts';
 import type { Mode, ResultView, RouteView } from '../ui/model.ts';
@@ -34,7 +35,10 @@ export class Session {
   private lastSample = -1;
   private learned: string[] = [];
 
-  constructor(readonly city: City, readonly trip: Trip, readonly mode: Mode, readonly challenge: Challenge | null) {
+  readonly city: City; // stasiun seperti yang dijalani pemain, termasuk tangga yang ditutup
+
+  constructor(private readonly known: City, readonly trip: Trip, readonly mode: Mode, readonly challenge: Challenge | null) {
+    const city = this.city = withClosure(known, trip.closure);
     this.journey = startJourney(city, trip);
     this.ghost = readGhost(this.key).filter((s) => city.stations.has(s[1])); // simpanan lama bisa menyebut stasiun yang sudah tidak ada
     this.replan();
@@ -56,7 +60,7 @@ export class Session {
   /** Beda untuk tiap perjalanan; dipakai suara. */
   get soundSeed(): number { return hash(this.key); }
 
-  replan(): void { this.routes = askPhone(this.city, this.trip, this.journey); }
+  replan(): void { this.routes = askPhone(this.known, this.trip, this.journey); }
   routeCards(): RouteView[] { return routeViews(this.city, this.trip, this.journey.time, this.routes); }
   choose(id: string): boolean {
     const route = this.routes[Number(id)];
@@ -148,7 +152,7 @@ export class Session {
     const last = j.ridden.at(-1)!, key = learnKey(j.station, last.leg.way.service.id), p = readProgress();
     if (p.learned.includes(key)) return;
     saveProgress({ ...p, learned: [...p.learned, key] });
-    const car = nearestCar(this.city, j.station, last.leg.way.service.id)!;
+    const car = nearestCar(this.city, j.station, last.leg.way.service.id, goalAt(this.city, this.trip, this.legs, j.station))!;
     this.learned.push(`Di ${this.name(j.station)}, tangga ${last.leg.way.service.line.name} dekat gerbong ${car + 1}`);
   }
 

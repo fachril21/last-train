@@ -1,6 +1,6 @@
 import type { ExitSide, StationId, Track } from '../types.ts';
 import { type City, callOf, nextDeparture } from '../core/city.ts';
-import { type Journey, currentCall, originOf, trainAt } from '../core/journey.ts';
+import { type Journey, currentCall, originOf, trainAt, crowdedOut, goalAt, nearestCar } from '../core/journey.ts';
 import { platformAt } from '../core/plan.ts';
 import { type AskQuery, type Leg, type Route, phoneRoutes } from '../core/router.ts';
 import type { Trip } from '../core/trips.ts';
@@ -49,7 +49,7 @@ function passes(l: Leg, station: StationId): boolean {
   return false;
 }
 
-export interface Guide { readonly step: Step; readonly trackId: string | null; readonly exit: ExitSide | null; readonly alightAt: StationId | null; readonly help: boolean }
+export interface Guide { readonly step: Step; readonly trackId: string | null; readonly exit: ExitSide | null; readonly alightAt: StationId | null; readonly exitCar?: number | null; readonly help: boolean }
 const plain = (text: string, detail: string): Step => ({ text, detail, color: null, letter: null });
 
 export function trackOf(city: City, station: StationId, wayId: string): Track | null {
@@ -64,9 +64,9 @@ export function guideOf(city: City, trip: Trip, j: Journey, legs: readonly Leg[]
     const missed = legs.some((l) => l.way.id === j.ride!.way.id);
     if (!leg) return { step: { ...plain(missed ? 'Kelewatan!' : 'Kereta ini nggak ada di rencana', 'Buka HP, atau turun di stasiun berikutnya'), color: line.color, letter: line.letter }, trackId: null, exit: null, alightAt: null, help };
     const left = stopsLeft(j, leg.to)!;
-    return { step: { text: `Turun di ${name(leg.to)}`, detail: left > 1 ? `${left} stasiun lagi` : left === 1 ? 'Stasiun berikutnya' : 'Sekarang', color: line.color, letter: line.letter }, trackId: null, exit: null, alightAt: leg.to, help };
+    return { step: { text: `Turun di ${name(leg.to)}`, detail: left > 1 ? `${left} stasiun lagi` : left === 1 ? 'Stasiun berikutnya' : 'Sekarang', color: line.color, letter: line.letter }, trackId: null, exit: null, alightAt: leg.to, exitCar: nearestCar(city, leg.to, j.ride.way.service.id, goalAt(city, trip, legs, leg.to)), help };
   }
-  if (j.station === trip.to) return { step: plain(`Keluar lewat Pintu ${trip.exit === 'barat' ? 'Barat 西口' : 'Timur 東口'}`, `${name(trip.to)}, tinggal lewat gerbang`), trackId: null, exit: trip.exit, alightAt: null, help };
+  if (j.station === trip.to) return { step: plain(`Keluar lewat Pintu ${city.plan(trip.to).exitNames[trip.exit]} ${trip.exit === 'barat' ? '西口' : '東口'}`, `${name(trip.to)}, tinggal lewat gerbang`), trackId: null, exit: trip.exit, alightAt: null, help };
   const track = leg && trackOf(city, j.station, leg.way.id);
   if (!leg || !track) return { step: plain('Rencananya meleset', 'Buka HP buat cari rute dari sini'), trackId: null, exit: null, alightAt: null, help };
   const stop = city.stopsAt.get(j.station)!.find((s) => s.way.id === track.id)!, open = trainAt(city, j.station, track, j.time, trip.delay);
@@ -81,7 +81,10 @@ export function guideOf(city: City, trip: Trip, j: Journey, legs: readonly Leg[]
 
 /** Tombol E. */
 export function primaryOf(city: City, trip: Trip, j: Journey, canBoard: boolean): { action: 'board' | 'alight'; label: string } | null {
-  if (!j.ride) return canBoard ? { action: 'board', label: 'Naik' } : null;
+  if (!j.ride) {
+    const crowded = canBoard ? null : crowdedOut(city, trip, j);
+    return canBoard ? { action: 'board', label: 'Naik' } : crowded ? { action: 'board', label: crowded === 'semua' ? 'Penuh semua, tunggu kereta berikutnya' : 'Penuh, coba gerbong lain' } : null;
+  }
   const call = currentCall(trip, j.ride), open = j.time < call.dep && j.ride.index > j.ride.boardIndex;
   if (open) return { action: 'alight', label: `Turun sekarang di ${city.stations.get(call.station)!.name}` };
   const next = callOf(j.ride.way, j.ride.run, j.ride.index + 1, trip.delay);

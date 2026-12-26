@@ -1,4 +1,4 @@
-import { GROUND_Y, REACH, RIM, STREET, type Frame } from './streetFrame.ts';
+import { STREET, type Frame } from './streetFrame.ts';
 import { SIGN_COUNT } from './signArt.ts';
 
 const WALLS = [0xd8cbb8, 0xb9afa4, 0x9c8f86, 0xc4a58a, 0xe2ddd2, 0xa8b2ba, 0x8c6f60, 0xb5bfae, 0x7f8792, 0xd0b7a4] as const, GLASS = [0x7c97ae, 0x5d7488, 0x93a6b2] as const;
@@ -26,10 +26,10 @@ export function layBuildings(f: Frame): void {
 }
 
 function layRow(f: Frame, side: 1 | -1, u: number, depth: number, floors: (r: number) => number, shops: boolean): void {
-  const stop = f.z1 + RIM - 7.5;
-  for (let z = f.z0 - RIM; z < stop;) {
-    const width = Math.min(7.5 + f.rng() * 9, f.z1 + RIM - z), mid = z + width / 2, cut = f.crossings.find((c) => Math.abs(c - mid) < width / 2 + CROSS_HALF);
-    if (cut !== undefined) { z = cut + CROSS_HALF; if (z > mid - width / 2) { z += 0.01; if (Math.abs(cut - (z + width / 2)) < width / 2 + CROSS_HALF) z = cut + CROSS_HALF + 0.05; } if (z + width < f.z1 + RIM) layLotIfFree(f, side, u, depth, z, width, floors, shops); z += width + 0.7; continue; }
+  const stop = f.r1 - 7.5;
+  for (let z = f.r0; z < stop;) {
+    const width = Math.min(7.5 + f.rng() * 9, f.r1 - z), mid = z + width / 2, cut = f.crossings.find((c) => Math.abs(c - mid) < width / 2 + CROSS_HALF);
+    if (cut !== undefined) { z = cut + CROSS_HALF; if (z > mid - width / 2) { z += 0.01; if (Math.abs(cut - (z + width / 2)) < width / 2 + CROSS_HALF) z = cut + CROSS_HALF + 0.05; } if (z + width < f.r1) layLotIfFree(f, side, u, depth, z, width, floors, shops); z += width + 0.7; continue; }
     layLotIfFree(f, side, u, depth, z, width, floors, shops);
     z += width + 0.5 + f.rng() * 0.9;
   }
@@ -45,8 +45,8 @@ function layBank(f: Frame, side: 1 | -1): void {
   const inner = side > 0 ? f.rail.x1 : f.rail.x0, outer = side > 0 ? f.east : f.west, room = Math.abs(outer - inner) - 4;
   if (room < 5) return;
   const depth = Math.min(9, room);
-  for (const end of [-1, 1] as const) for (let d = 5; d < REACH - 14;) {
-    const width = 6 + f.rng() * 5, z = (end > 0 ? f.z1 : f.z0) + end * (d + width / 2);
+  for (const end of [-1, 1] as const) for (let from = end > 0 ? f.z1 : f.z0, d = 5, room = Math.abs((end > 0 ? f.r1 : f.r0) - from) - 26; d < room;) {
+    const width = 6 + f.rng() * 5, z = from + end * (d + width / 2);
     if (f.rng() < 0.82) lot(f, { x: outer - side * (1.6 + depth / 2), z, depth, width, floors: 2 + Math.floor(f.rng() * (2 + f.crowd * 2)), face: side > 0 ? -1 : 1, shops: false });
     d += width + 0.8 + (f.rng() < 0.2 ? 5 : 0);
   }
@@ -54,33 +54,33 @@ function layBank(f: Frame, side: 1 | -1): void {
 
 /** Penutup pandangan di belakang jembatan jalan, ruang bagi bangunan khas dijaga rendah. */
 function layEnd(f: Frame, end: 1 | -1): void {
-  const low = f.landmark?.model.street === 'jauh' && f.landmark.end === end, base = (end > 0 ? f.z1 : f.z0) + end * (REACH + 24);
+  const low = f.landmark?.model.street === 'jauh' && f.landmark.end === end, base = (end > 0 ? f.r1 : f.r0) + end * 12;
   for (const row of low ? [0] : [0, 1, 2]) for (let x = f.west - 70; x < f.east + 70;) {
     const width = 9 + f.rng() * 9, r = f.rng();
-    f.farBlocks.push({ x: x + width / 2, y: GROUND_Y, z: base + end * row * 20, w: width, h: low ? 9 + r * 8 : 14 + row * 12 + r * (16 + f.crowd * 50), d: 15, ry: 0, color: pick(WALLS, f.rng()), seed: f.rng() });
+    f.farBlocks.push({ x: x + width / 2, y: f.ground, z: base + end * row * 20, w: width, h: low ? 9 + r * 8 : 14 + row * 12 + r * (16 + f.crowd * 50), d: 15, ry: 0, color: pick(WALLS, f.rng()), seed: f.rng() });
     x += width + 1;
   }
 }
 
 function laySkyline(f: Frame): void {
-  const cx = (f.west + f.east) / 2, cz = (f.z0 + f.z1) / 2, hx = (f.east - f.west) / 2 + 95, hz = (f.z1 - f.z0) / 2 + REACH + 95, far = f.landmark?.model.street === 'jauh' ? f.landmark : null;
+  const cx = (f.west + f.east) / 2, cz = (f.r0 + f.r1) / 2, hx = (f.east - f.west) / 2 + 95, hz = (f.r1 - f.r0) / 2 + 83, far = f.landmark?.model.street === 'jauh' ? f.landmark : null;
   for (let i = 0; i < 330; i++) {
     const a = (i / 330) * Math.PI * 2, k = 1 + (i % 4) * 0.28 + f.rng() * 0.18, sx = Math.sin(a), sz = Math.cos(a), q = 1 / Math.max(Math.abs(sx) / hx, Math.abs(sz) / hz);
     const x = cx + sx * q * k, z = cz + sz * q * k, r = f.rng(), w = 14 + f.rng() * 20;
     if (far && Math.abs(x - far.x) < 45 && Math.sign(z - cz) === far.end) continue;
-    (Math.abs(z - cz) + w < (f.z1 - f.z0) / 2 + RIM ? f.blocks : f.farBlocks).push({ x, y: GROUND_Y, z, w, h: 20 + (i % 4) * 9 + r * r * r * (50 + f.crowd * 110), d: w * (0.7 + f.rng() * 0.5), ry: a, color: r > 0.6 ? pick(GLASS, f.rng()) : pick(WALLS, f.rng()), seed: f.rng() });
+    (Math.abs(z - cz) + w < (f.r1 - f.r0) / 2 ? f.blocks : f.farBlocks).push({ x, y: f.ground, z, w, h: 20 + (i % 4) * 9 + r * r * r * (50 + f.crowd * 110), d: w * (0.7 + f.rng() * 0.5), ry: a, color: r > 0.6 ? pick(GLASS, f.rng()) : pick(WALLS, f.rng()), seed: f.rng() });
   }
 }
 
 function lot(f: Frame, l: Lot): void {
-  const h = SHOP + l.floors * FLOOR, seed = f.rng(), glass = l.floors > 9 && f.rng() < 0.45, color = glass ? pick(GLASS, f.rng()) : pick(WALLS, f.rng()), y = GROUND_Y;
+  const h = SHOP + l.floors * FLOOR, seed = f.rng(), glass = l.floors > 9 && f.rng() < 0.45, color = glass ? pick(GLASS, f.rng()) : pick(WALLS, f.rng()), y = f.ground;
   const front = l.x + l.face * (l.depth / 2);
   const step = l.floors > 7 && f.rng() < 0.6 ? 0.55 + f.rng() * 0.25 : 1, w = l.width - 0.3;
   f.blocks.push({ x: l.x, y, z: l.z, w: l.depth, h: h * step, d: w, ry: 0, color, seed });
   if (step < 1) f.blocks.push({ x: l.x - l.face * l.depth * 0.09, y: y + h * step, z: l.z, w: l.depth * 0.8, h: h * (1 - step), d: w * 0.8, ry: 0, color, seed });
   dressRoof(f, l.x, y + h, l.z, l.depth * (step < 1 ? 0.8 : 1), w * (step < 1 ? 0.8 : 1), l.face, color);
   if (step < 1) f.kit.box(l.x + l.face * (l.depth / 2 - 0.1), y + h * step, l.z, 0.2, 1, w, 0x8d877f);
-  if (Math.abs(l.z - (f.z0 + f.z1) / 2) < (f.z1 - f.z0) / 2 + 90) dressFront(f, l, front, y, h * step);
+  if (l.z > f.r0 + 72 && l.z < f.r1 - 72) dressFront(f, l, front, y, h * step);
 }
 
 /** Siluet atap: tangki air, kotak lift, pendingin udara, antena, pagar tepi. */
@@ -107,7 +107,7 @@ function dressFront(f: Frame, l: Lot, front: number, y: number, h: number): void
     signs.push({ kind: 'toko', art: Math.floor(rng() * SIGN_COUNT.toko), x: front + out * 0.14, y: y + 0.12, z, w: w - 0.25, h: 3.75, d: 0.3, ry });
     if (rng() < 0.55) kit.place({ x: front, y: y + 2.75, z, ry }, () => { const a = w / 2 - 0.3; kit.quad([-a, 0, 1.5], [a, 0, 1.5], [a, 0.42, 0.3], [-a, 0.42, 0.3], awning, 0.25); kit.quad([-a, -0.28, 1.5], [a, -0.28, 1.5], [a, 0, 1.5], [-a, 0, 1.5], 0xf6f0e2, 0.35); });
     if (rng() < 0.3) { const c = pick([0xe33d3d, 0x2f7fe0, 0xf4f4f4], rng()), vz = z + w / 2 - 0.8; kit.box(front + out * 0.75, y + 0.15, vz, 0.8, 1.85, 1, c, { glow: 0.3 }); kit.box(front + out * 1.17, y + 0.95, vz, 0.04, 0.9, 0.82, 0xf4fbff, { glow: 1.7 }); }
-    if (Math.abs(z - 7) < 130) f.pools.push({ x: front + out * 2.1, y: GROUND_Y + 0.2, z, size: 3.6, color: 0xffc27a });
+    if (Math.abs(z - 7) < 130) f.pools.push({ x: front + out * 2.1, y: f.ground + 0.2, z, size: 3.6, color: 0xffc27a });
   }
   const neon = 0.2 + crowd * 0.75;
   for (const s of [-1, 1]) for (let base = SHOP + 0.5 + rng() * 2; h - base > 5.5 && base < 24 && rng() < (l.shops ? neon : neon * 0.4);) {

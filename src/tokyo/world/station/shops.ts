@@ -2,7 +2,7 @@ import type { Prop } from '../../types.ts';
 import { mulberry32, type Rng } from '../../core/rng.ts';
 import { type Batch, Frame, type Fx, type RGB, dim, frameOf, rgb } from './batch.ts';
 import { SHOPS, type Shop } from './art-shops.ts';
-import { DARK, type Kit, LAMP, STEEL } from './kit.ts';
+import { DARK, type Kit, LAMP, STEEL, staff } from './kit.ts';
 
 const SNACKS = ['#e2553f', '#f2b134', '#3f9b62', '#3b7fc4', '#f0ede2', '#c95d9a', '#ee8a3c'].map(rgb);
 const pick = (r: Rng): RGB => SNACKS[Math.floor(r() * SNACKS.length)]!;
@@ -24,6 +24,14 @@ export function shop(b: Batch, fx: Fx, k: Kit, p: Prop): void {
   const [cx, cz] = f.at(2.5, -0.9);
   fx.pool(cx, cz, 3.4, 2, 0, light, 0.2);
   fx.halo(f, 2.5, 2.8, -0.2, 3.2, 0.7, color, 0.35);
+}
+
+/** Toko yang tutup: pintu gulung dan papan nama yang padam. */
+export function shutter(b: Batch, k: Kit, p: Prop): void {
+  const i = p.seed % SHOPS.length, f = frameOf(p), color = rgb(SHOPS[i]!.color), metal = rgb('#a9adb0');
+  sideWalls(b, k, f, p, color); f.box(b, 0, 5, 0, 2.6, 0.12, 1.95, dim(metal, 0.7));
+  for (let y = 0.1; y < 2.5; y += 0.16) f.panel(b, 0.12, 4.88, y, y + 0.14, 0.1, undefined, dim(metal, 0.62), metal);
+  f.box(b, 0, 5, 2.55, 3.05, -0.12, 0.2, dim(color, 0.5), 0.9, true); f.panel(b, 1.35, 3.65, 2.59, 3.02, -0.135, k.atlas.uv(`toko:${i}`), [0.5, 0.5, 0.5]);
 }
 
 /** Sisi luar toko: lis kayu, poster, lampu kecil, supaya bukan bidang polos. */
@@ -86,10 +94,4 @@ function awning(b: Batch, f: Frame, color: RGB): void {
     b.quad([ax, 2.36, az, bx, 2.36, bz, cx, 2.6, cz, dx, 2.6, dz], dim(c, 0.85), c);
     f.panel(b, u, u + 0.4, 2.26, 2.36, -0.6, undefined, dim(c, 0.8));
   }
-}
-
-/** Orang jaga sederhana: badan, kepala, topi. */
-export function staff(b: Batch, f: Frame, u: number, d: number, coat: RGB, y = 0): void {
-  const [x, z] = f.at(u, d);
-  b.cyl(x, z, 0.17, y + 0.05, y + 0.85, DARK, 7, 0.19); b.cyl(x, z, 0.22, y + 0.85, y + 1.42, coat, 8, 0.16); b.cyl(x, z, 0.1, y + 1.44, y + 1.72, rgb('#e2b08a'), 8, 0.1); b.cyl(x, z, 0.13, y + 1.66, y + 1.78, dim(coat, 0.7), 8, 0.11);
 }

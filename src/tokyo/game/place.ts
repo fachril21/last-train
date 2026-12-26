@@ -21,7 +21,7 @@ export function crowdAt(base: number, time: number): number {
 function passingPlan(plan: StationPlan, wayId: string | null): StationPlan {
   const platforms = plan.platforms.filter((p) => p.tracks.some((t) => t.id === wayId));
   const inside = (x: number, z: number) => platforms.some(({ area: a }) => x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1);
-  return { ...plan, platforms, props: plan.props.filter((q) => q.y < 0 && inside(q.rect.x0, q.rect.z0) && inside(q.rect.x1, q.rect.z1)) };
+  return { ...plan, platforms, props: plan.props.filter((q) => q.y !== 0 && inside(q.rect.x0, q.rect.z0) && inside(q.rect.x1, q.rect.z1)) };
 }
 
 /** Membangun stasiun sedikit demi sedikit, satu bagian per panggilan, supaya kereta yang melaju tidak tersendat. */

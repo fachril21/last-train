@@ -3,6 +3,7 @@ import { playRoute } from '../src/tokyo/core/bot.ts';
 import { decodeChallenge } from '../src/tokyo/core/challenge.ts';
 import { createCity } from '../src/tokyo/core/city.ts';
 import { IDLE } from '../src/tokyo/core/journey.ts';
+import { exitPoint } from '../src/tokyo/core/plan.ts';
 import { LINES, STATIONS } from '../src/tokyo/data/tokyo.ts';
 import { askPhone, guideOf, primaryOf } from '../src/tokyo/game/guide.ts';
 import { Session } from '../src/tokyo/game/session.ts';
@@ -50,7 +51,7 @@ describe('sesi permainan', () => {
         continue;
       }
       const track = plan.platforms.flatMap((p) => p.tracks).find((t) => t.id === g.trackId);
-      const goal = track ? track.doors[4]! : { x: g.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: 7.5 };
+      const goal = track ? track.doors[4]! : exitPoint(plan, g.exit!);
       const right = go && track && Math.hypot(j.pos.x - goal.x, j.pos.z - goal.z) < 1.2;
       s.advance({ ...IDLE, run: true, ...(right ? { action: 'board' as const } : i % 40 === 0 ? { target: goal } : {}) }, 1 / 20).forEach((x) => heard.add(x));
     }

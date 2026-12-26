@@ -1,4 +1,5 @@
 // node dev/jendela.shot.mjs nama "query" "meter:lihat meter:lihat ..."   (meter negatif = dari ujung perjalanan)
+// butir berisi koma = kamera bebas saat berjalan: x,y,z,tx,ty,tz
 // node dev/jendela.shot.mjs cek "query" "t0 t1 lihat"                     (ukur lompatan antar bingkai)
 import { chromium } from '@playwright/test';
 const [name, query, list] = process.argv.slice(2);
@@ -7,17 +8,17 @@ const page = await browser.newPage({ viewport: name === 'cek' ? { width: 640, he
 const say = (s) => process.stdout.write(`${s}\n`), seen = new Set();
 page.on('console', (m) => { const s = m.text(); if (['error', 'warning'].includes(m.type()) && !/ReadPixels|404/.test(s) && !seen.has(s)) { seen.add(s); say(s.slice(0, 1200)); } });
 page.on('pageerror', (e) => say(e.stack));
-await page.goto(`http://127.0.0.1:5191/dev/jendela.html?${query}`);
+await page.goto(`http://127.0.0.1:5195/dev/jendela.html?${query}`);
 await page.waitForFunction('window.ready', null, { timeout: 40000 });
 if (name === 'cek') {
   const [t0, t1, ...views] = list.split(' '), total = await page.evaluate('stats.seconds'), abs = (t) => (Number(t) < 0 ? total + Number(t) : Number(t));
-  for (const v of views) { say(`${v} ${JSON.stringify(await page.evaluate(`api.sweep(${abs(t0)},${abs(t1)},'${v}')`))}`); say(`  tukar ${JSON.stringify(await page.evaluate(`api.swap('${v}')`))}`); }
+  for (const v of views) { say(`${v} ${JSON.stringify(await page.evaluate(`api.sweep(${abs(t0)},${abs(t1)},'${v}')`))}`); say(`  tukar ${JSON.stringify(await page.evaluate(`api.swap('${v}')`))}`); say(`  tiba ${JSON.stringify(await page.evaluate(`api.rebase('${v}')`))}`); }
 } else {
   const total = await page.evaluate('stats.meters');
   say(JSON.stringify(await page.evaluate('stats')));
   const shots = [];
   for (const [i, item] of list.split(' ').entries()) {
-    const [m, v] = item.split(':'), d = Number(m) < 0 || m === '-0' ? total + Number(m) : Number(m), s = await page.evaluate(`api.show(${d},'${v}')`);
+    const [m, v] = item.split(':'), d = Number(m) < 0 || m === '-0' ? total + Number(m) : Number(m), s = await page.evaluate(item.includes(',') ? `api.look3(${item})` : `api.show(${d},'${v}')`);
     say(`${i} ${item} s=${s.done} panggilan=${s.calls} segitiga=${s.triangles} celah=${s.gapA}/${s.gapB} tampil=${s.shown} program=${s.programs}`);
     shots.push(`data:image/jpeg;base64,${(await page.locator('canvas').screenshot({ type: 'jpeg', quality: 85 })).toString('base64')}`);
   }

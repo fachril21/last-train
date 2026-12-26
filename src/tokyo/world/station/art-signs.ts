@@ -7,7 +7,7 @@ import type { Theme } from './theme.ts';
 
 export const NAVY = '#10182e', EXIT_YELLOW = '#f7c61b';
 export const EXIT_KANJI: Readonly<Record<ExitSide, string>> = { barat: '西口', timur: '東口' };
-const ANGLE: Readonly<Record<Exclude<Arrow, 'balik'>, number>> = { atas: 0, kanan: Math.PI / 2, bawah: Math.PI, kiri: -Math.PI / 2 };
+const ANGLE: Readonly<Record<Exclude<Arrow, 'balik' | 'tutup'>, number>> = { atas: 0, kanan: Math.PI / 2, bawah: Math.PI, kiri: -Math.PI / 2 };
 
 const KANJI = new Map(STATIONS.map((s) => [s.name, s.kanji]));
 const isArrival = (t: Track): boolean => t.toward === ARRIVALS_ONLY;
@@ -43,9 +43,16 @@ function drawService(c: Ctx, w: number, h: number, p: Platform): void {
 function drawArrow(c: Ctx, s: number, dir: Arrow, bg: string, fg: string): void {
   fill(c, bg, 0, 0, s, s);
   if (dir === 'balik') { drawTurn(c, s, fg); return; }
+  if (dir === 'tutup') { drawCross(c, s); return; }
   c.translate(s / 2, s / 2); c.rotate(ANGLE[dir]); c.fillStyle = fg;
   c.beginPath(); c.moveTo(0, -s * 0.36); c.lineTo(s * 0.32, -s * 0.02); c.lineTo(s * 0.12, -s * 0.02); c.lineTo(s * 0.12, s * 0.35);
   c.lineTo(-s * 0.12, s * 0.35); c.lineTo(-s * 0.12, -s * 0.02); c.lineTo(-s * 0.32, -s * 0.02); c.closePath(); c.fill();
+}
+/** Silang merah: tangga ini ditutup. */
+function drawCross(c: Ctx, s: number): void {
+  c.beginPath(); c.arc(s / 2, s / 2, s * 0.42, 0, 7); c.fillStyle = '#ffffff'; c.fill();
+  c.strokeStyle = '#d8231c'; c.lineWidth = s * 0.16; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(s * 0.32, s * 0.32); c.lineTo(s * 0.68, s * 0.68); c.moveTo(s * 0.68, s * 0.32); c.lineTo(s * 0.32, s * 0.68); c.stroke();
 }
 /** Putar balik: tangganya di belakang pembaca. */
 function drawTurn(c: Ctx, s: number, fg: string): void {
@@ -54,11 +61,13 @@ function drawTurn(c: Ctx, s: number, fg: string): void {
   c.beginPath(); c.moveTo(s * 0.32, s * 0.86); c.lineTo(s * 0.1, s * 0.54); c.lineTo(s * 0.54, s * 0.54); c.closePath(); c.fill();
 }
 
-function drawExit(c: Ctx, w: number, h: number, side: ExitSide): void {
+/** Nama pintu asli dibaca paling besar; mata angin tetap ada karena itulah yang disebut HP. */
+function drawExit(c: Ctx, w: number, h: number, side: ExitSide, name: string): void {
+  const plain = side === 'barat' ? 'Barat' : 'Timur', isNamed = name !== plain;
   fill(c, EXIT_YELLOW, 0, 0, w, h); fill(c, '#1a1a1a', 0, h - 7, w, 7);
   text(c, EXIT_KANJI[side], 14, h / 2 - 2, 66, '#15130c', { weight: 800 });
-  text(c, side === 'barat' ? 'Pintu Barat' : 'Pintu Timur', 164, 40, 47, '#15130c', { max: w - 176, weight: 800 });
-  text(c, side === 'barat' ? '出口  West Exit' : '出口  East Exit', 166, 83, 25, '#4a3f12', { max: w - 176 });
+  text(c, isNamed ? name : `Pintu ${plain}`, 164, 40, 47, '#15130c', { max: w - 176, weight: 800 });
+  text(c, isNamed ? `出口  Pintu ${plain}` : side === 'barat' ? '出口  West Exit' : '出口  East Exit', 166, 83, 25, '#4a3f12', { max: w - 176 });
 }
 
 /** side: sisi pembaca. Kereta arah 1 melaju ke selatan, jadi dari timur ia pergi ke kiri. null: tanpa panah, untuk dinding. */
@@ -105,16 +114,18 @@ export function orderSigns(o: AtlasOrder, plan: StationPlan, t: Theme): void {
     o.add(`tangga:${id}`, 192, 192, (c, w) => drawStairMark(c, w, p));
     for (let car = 1; car <= 4; car++) o.add(`gerbong:${color}:${car}`, 112, 80, (c, w, h) => drawDoorMark(c, w, h, car, color));
   }
-  for (const a of ['kiri', 'kanan', 'atas', 'bawah', 'balik'] as const) {
+  for (const a of ['kiri', 'kanan', 'atas', 'bawah', 'balik', 'tutup'] as const) {
     o.add(`panah:${a}`, 112, 112, (c, w) => { drawArrow(c, w, a, NAVY, '#ffffff'); });
     o.add(`panahk:${a}`, 112, 112, (c, w) => { drawArrow(c, w, a, EXIT_YELLOW, '#15130c'); });
   }
-  for (const side of ['barat', 'timur'] as const) o.add(`keluar:${side}`, 448, 112, (c, w, h) => drawExit(c, w, h, side));
+  for (const side of ['barat', 'timur'] as const) o.add(`keluar:${side}`, 448, 112, (c, w, h) => drawExit(c, w, h, side, plan.exitNames[side]));
   o.add('stasiun', 640, 176, (c, w, h) => drawStationName(c, w, h, plan, t));
   o.add('aula', 448, 112, (c, w, h) => {
     fill(c, EXIT_YELLOW, 0, 0, w, h); fill(c, '#1a1a1a', 0, h - 7, w, 7);
     text(c, '出口・のりかえ', 16, 34, 40, '#15130c', { max: w - 30, weight: 800 }); text(c, 'Keluar & pindah jalur', 16, 80, 34, '#15130c', { max: w - 30 });
   });
+  o.add('pindah', 448, 112, (c, w, h) => { fill(c, NAVY, 0, 0, w, h); fill(c, '#8fa3d8', 0, h - 7, w, 7); text(c, 'のりかえ', 16, 34, 42, '#ffffff', { max: w - 30, weight: 800 }); text(c, 'Pindah jalur', 16, 80, 34, '#ffffff', { max: w - 30 }); });
+  o.add('tutup', 448, 112, (c, w, h) => { fill(c, '#f7c61b', 0, 0, w, h); fill(c, '#c9201a', 0, 0, w, 60); text(c, '工事中 通行止め', 16, 31, 46, '#ffffff', { max: w - 30, weight: 800 }); text(c, 'Tangga ditutup', 16, 86, 38, '#15130c', { max: w - 30, weight: 800 }); });
   o.add('gerbang', 448, 96, (c, w, h) => { fill(c, '#1c5c43', 0, 0, w, h); text(c, '改札', 16, 48, 56, '#fff', { weight: 800 }); text(c, 'Gerbang tiket', 150, 48, 44, '#fff', { max: w - 164 }); });
   o.add('petugas', 256, 64, (c, w, h) => { fill(c, '#24489c', 0, 0, w, h); text(c, '駅係員  Petugas', w / 2, 33, 30, '#fff', { align: 'center', max: w - 16 }); });
   o.add('go', 64, 64, (c, s) => { drawArrow(c, s, 'atas', '#06281a', '#41f59a'); });

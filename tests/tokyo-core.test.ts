@@ -4,7 +4,7 @@ import { decodeChallenge, encodeChallenge } from '../src/tokyo/core/challenge.ts
 import { type City, DWELL, callOf, createCity, departuresAt, goesOn, isTerminus, nextDeparture } from '../src/tokyo/core/city.ts';
 import { IDLE, type Journey, SKIP_LEAD, boardable, canWait, startJourney, step, timeScale, trainAt } from '../src/tokyo/core/journey.ts';
 import { distance, findPath, slide, snapToFloor } from '../src/tokyo/core/move.ts';
-import { ARRIVALS_ONLY, buildGrid, heightAt, isOpen, platformAt } from '../src/tokyo/core/plan.ts';
+import { ARRIVALS_ONLY, buildGrid, exitPoint, heightAt, isOpen, platformAt, type Grid } from '../src/tokyo/core/plan.ts';
 import { BEST_PACE, PHONE_PACE, fareOf, findRoute, phoneRoutes, signature } from '../src/tokyo/core/router.ts';
 import { lossesOf } from '../src/tokyo/core/summary.ts';
 import { type Trip, createTrip } from '../src/tokyo/core/trips.ts';
@@ -18,21 +18,40 @@ const NOON = 12 * 3600;
 const ask = (from: string, to: string, time = NOON) => ({ origins: [{ at: { station: from, time, serviceId: null }, legs: [] }], to, exit: 'barat' as const });
 const tripTo = (from: string, to: string, extra: Partial<Trip> = {}): Trip => {
   const best = findRoute(city, { ...ask(from, to), pace: BEST_PACE })!;
-  return { mode: 'perjalanan', seed: 1, from, to, exit: 'barat', start: NOON, delay: null, target: NOON + 3600, best, deadline: null, ...extra };
+  return { mode: 'perjalanan', seed: 1, from, to, exit: 'barat', start: NOON, delay: null, closure: null, target: NOON + 3600, best, deadline: null, ...extra };
 };
+
+/** Semua sel yang bisa dicapai dengan berjalan. */
+function flood(grid: Grid, x: number, z: number): Set<string> {
+  const seen = new Set([`${x},${z}`]), queue = [[x, z] as const];
+  for (const [a, b] of queue) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const key = `${a + dx},${b + dz}`;
+    if (!seen.has(key) && isOpen(grid, a + dx, b + dz)) { seen.add(key); queue.push([a + dx, b + dz]); }
+  }
+  return seen;
+}
 
 describe('denah stasiun', () => {
   test('semua pintu, tangga, dan gerbang tersambung lewat jalan kaki', () => {
-    for (const id of city.stations.keys()) {
-      const plan = city.plan(id), grid = buildGrid(plan), from = { x: plan.gates.barat + 2.5, z: 7.5 };
-      const goals = [...plan.platforms.flatMap((p) => p.tracks.flatMap((t) => t.doors)), { x: plan.gates.barat - 0.5, z: 7.5 }, { x: plan.gates.timur + 1.5, z: 7.5 }];
-      for (const goal of goals) expect(findPath(grid, from, goal).length, `${id} ke ${goal.x},${goal.z}`).toBeGreaterThan(0);
+    for (const id of tokyo.stations.keys()) {
+      const plan = tokyo.plan(id), grid = buildGrid(plan), reached = flood(grid, plan.gates.barat + 2, plan.exitHall.barat.z0 + 7), from = { x: plan.gates.barat + 2.5, z: plan.exitHall.barat.z0 + 7.5 };
+      const goals = [...plan.platforms.flatMap((p) => p.tracks.flatMap((t) => t.doors)), exitPoint(plan, 'barat'), exitPoint(plan, 'timur')];
+      for (const goal of goals) expect(reached.has(`${Math.floor(goal.x)},${Math.floor(goal.z)}`), `${id} ke ${goal.x},${goal.z}`).toBe(true);
+      if (id === 'shinjuku') for (const goal of goals) expect(findPath(grid, from, goal).length).toBeGreaterThan(0);
     }
   });
   test('nomor peron unik dan tinggi lantai menyambung', () => {
     const numbers = city.plan('shinjuku').platforms.flatMap((p) => p.tracks.map((t) => t.number));
     expect(new Set(numbers).size).toBe(numbers.length);
-    expect([heightAt(7), heightAt(19), heightAt(60), heightAt(-5)]).toEqual([0, -2.5, -5, -2.5]);
+    for (const id of tokyo.stations.keys()) {
+      const plan = tokyo.plan(id);
+      for (const p of plan.platforms) for (const s of [p.stair, p.far]) if (s) {
+        const ends = [s.z0, s.z1].map((z) => heightAt(plan, z)); // satu ujung di aula, satu di peron
+        expect(Math.abs(ends[0]! + ends[1]! - p.y)).toBeLessThan(1e-9);
+        expect(Math.min(...ends.map(Math.abs))).toBe(0);
+        expect(heightAt(plan, (p.area.z0 + p.area.z1) / 2)).toBe(p.y);
+      }
+    }
   });
   test('rel di stasiun terakhir ditandai khusus kedatangan', () => {
     const toward = city.plan('ebisu').platforms.flatMap((p) => p.tracks.map((t) => t.toward));
