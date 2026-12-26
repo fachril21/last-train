@@ -23,7 +23,7 @@ function tripHead(trip: TripCard, here: string, playing: boolean): readonly Chil
 
 type CardState = 'tutup' | 'dipilih' | 'rinci';
 
-function routeCard(route: RouteView, state: CardState, pick: (id: string) => void, tools: Tools): HTMLElement {
+function routeCard(route: RouteView, state: CardState, pick: (id: string) => void, tools: Tools, help: boolean): HTMLElement {
   const detailId = `kt-r-${route.id}`, chosen = state !== 'tutup', open = state === 'rinci';
   return h('li', { class: 'kt-route', 'data-open': chosen },
     h('button', { type: 'button', 'aria-pressed': String(chosen), 'aria-expanded': String(open), 'aria-controls': open ? detailId : null, click: () => pick(route.id) },
@@ -32,7 +32,7 @@ function routeCard(route: RouteView, state: CardState, pick: (id: string) => voi
       legStrip(route.legs, tools.patternOf),
       h('span', { class: 'kt-route-meta' }, h('span', {}, changes(route.transfers)), h('span', {}, `jalan ${route.walkMinutes} mnt`), h('span', {}, yen(route.fare)), chosen && h('span', { class: 'kt-route-more' }, open ? 'Tutup' : 'Rincian'))),
     route.warning ? h('p', { class: 'kt-warn' }, icon('awas'), route.warning) : null,
-    open ? h('ol', { class: 'kt-detail', id: detailId }, ...route.legs.map((l) => legDetail(l, tools.patternOf, tools.nameOf))) : null);
+    open ? h('ol', { class: 'kt-detail', id: detailId }, ...route.legs.map((l) => legDetail(l, tools.patternOf, tools.nameOf, help))) : null);
 }
 
 /** Tab dan Escape ditangani di dalam HP supaya fokus tidak lari ke HUD di belakang. */
@@ -77,8 +77,8 @@ export function createPhone(data: { stations: readonly Station[]; lines: readonl
 
   const draw = (mapToo = true) => {
     if (!view) return;
-    const { routes, trip, hereId } = view, active = routes.find((r) => r.id === selected), hadFocus = ui.list.contains(document.activeElement);
-    ui.list.replaceChildren(...(routes.length ? routes.map((r) => routeCard(r, r.id !== selected ? 'tutup' : detailed ? 'rinci' : 'dipilih', pick, tools)) : [h('li', { class: 'kt-warn' }, 'Belum ada rute dari sini. Coba cari ulang sebentar lagi.')]));
+    const { routes, trip, hereId, help } = view, active = routes.find((r) => r.id === selected), hadFocus = ui.list.contains(document.activeElement);
+    ui.list.replaceChildren(...(routes.length ? routes.map((r) => routeCard(r, r.id !== selected ? 'tutup' : detailed ? 'rinci' : 'dipilih', pick, tools, help)) : [h('li', { class: 'kt-warn' }, 'Belum ada rute dari sini. Coba cari ulang sebentar lagi.')]));
     if (hadFocus) (ui.list.querySelector<HTMLElement>('[aria-pressed="true"]') ?? ui.el).focus({ preventScroll: true });
     ui.go.disabled = !active;
     if (mapToo) map.setFocus({ legs: active?.legs ?? [], here: hereId, goal: trip.to.id });
@@ -91,8 +91,8 @@ export function createPhone(data: { stations: readonly Station[]; lines: readonl
     ui.list.querySelector('[data-open]')?.scrollIntoView({ block: 'nearest' });
   }
   const routesChanged = (v: PhoneView): boolean => {
-    if (view && view.routes === v.routes && view.hereId === v.hereId && view.trip === v.trip && view.chosen === v.chosen) return false;
-    const next = `${v.hereId}>${v.trip.to.id}|${v.chosen}|${JSON.stringify(v.routes)}`, changed = next !== signature;
+    if (view && view.routes === v.routes && view.hereId === v.hereId && view.trip === v.trip && view.chosen === v.chosen && view.help === v.help) return false;
+    const next = `${v.hereId}>${v.trip.to.id}|${v.chosen}|${v.help}|${JSON.stringify(v.routes)}`, changed = next !== signature;
     signature = next;
     return changed;
   };

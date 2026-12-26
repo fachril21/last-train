@@ -48,13 +48,14 @@ export const ARRIVALS_ONLY = 'Kedatangan'; // rel di stasiun terakhir: kereta ti
 
 /** Tujuan akhir. Di jalur lingkar: tiga stasiun ke depan, seperti papan di jalur lingkar sungguhan. */
 export function directionName(service: Service, dir: Dir, at: string, nameOf: (id: string) => string): string {
-  const { stops } = service;
-  if (!service.line.loop) {
-    const end = dir === 1 ? stops.at(-1)! : stops[0]!;
-    return end === at ? ARRIVALS_ONLY : nameOf(end);
-  }
-  const i = stops.indexOf(at), n = stops.length;
-  return [3, 7].map((k) => nameOf(stops[(((i + dir * k) % n) + n) % n]!)).join(' · ');
+  const ids = directionIds(service, dir, at);
+  return ids[0] === at ? ARRIVALS_ONLY : ids.map(nameOf).join(' · ');
+}
+
+export function directionIds(service: Service, dir: Dir, at: string): string[] {
+  const { stops } = service, i = stops.indexOf(at), n = stops.length;
+  if (!service.line.loop) return [dir === 1 ? stops.at(-1)! : stops[0]!];
+  return [3, 7].map((k) => stops[(((i + dir * k) % n) + n) % n]!);
 }
 
 const cell = (x: number, z: number, w = 1, d = 1): Rect => ({ x0: x, x1: x + w, z0: z, z1: z + d });
@@ -78,7 +79,8 @@ function hallProps(hall: Rect, platforms: readonly Platform[], rng: Rng): Prop[]
       else add('loker', cell(x, facing === 'selatan' ? z : z + 1, 4, 1), facing);
     }
   }
-  for (let x = GATE_X + 8; x < hall.x1 - GATE_X - 6; x += 8) for (const z of [4, 9]) add('pilar', cell(x, z), 'selatan');
+  const blocksStair = (x: number) => platforms.some(({ stair: s }) => x + 1 > s.x0 && x < s.x1); // pilar di depan tangga menutupi papannya
+  for (let x = GATE_X + 8; x < hall.x1 - GATE_X - 6; x += 8) if (!blocksStair(x)) for (const z of [4, 9]) add('pilar', cell(x, z), 'selatan');
   return props;
 }
 

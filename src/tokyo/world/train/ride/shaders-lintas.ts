@@ -3,7 +3,8 @@ import { FRAGMENT_HEAD, INSTANCE_HEAD, VERTEX_HEAD } from './shaders.ts';
 /** Tanah kota, jalan sejajar, sungai, dek rel, tembok pengaman. Geometri diam; polanya yang berjalan. */
 export const GROUND_VERTEX = /* glsl */`
   ${VERTEX_HEAD}
-  void main() { vLocal = vec3(position.x, position.y, position.z - 32.0 + uS960); vInfo = vec4(aMix.x, 0.0, padat(clamp(position.z - 32.0, -480.0, 480.0)), 0.0); selesai(position, normal); }
+  uniform float uAngkat;
+  void main() { vLocal = vec3(position.x, position.y, position.z - 32.0 + uS960); vInfo = vec4(aMix.x, 0.0, padat(clamp(position.z - 32.0, -480.0, 480.0)), 0.0); selesai(position + vec3(0.0, aMix.x < 0.5 ? uAngkat * naik(position.z) : 0.0, 0.0), normal); }
 `;
 export const GROUND_FRAGMENT = /* glsl */`
   ${FRAGMENT_HEAD}
@@ -66,6 +67,7 @@ export const PROP_VERTEX = /* glsl */`
     if (bagian == 4.0) ada = r2 < 0.16;
     vInfo = vec4(bagian, r2, d, aMix.y); vLocal = position;
     if (!ada) p = vec3(0.0, -50.0, 0.0);
+    if (bagian >= 1.0 && bagian != 4.0) p.y += alas(w.x) + 7.0;
     selesai(vec3(aSpot.x - s * p.x, p.y, w.x + 32.0 - s * p.z), vec3(-s * normal.x, normal.y, -s * normal.z));
   }
 `;
@@ -105,31 +107,6 @@ export const ANCHOR_FRAGMENT = /* glsl */`
       c = mix(terangi(badan * (1.0 - 0.25 * pintu), n) * (1.0 - 0.6 * uTunnel), dalam2, kaca);
     }
     keluar(uTunnel > 0.5 ? mix(c, vec3(0.004, 0.005, 0.008), smoothstep(20.0, 170.0, jauh())) : kabut(c, 1.0));
-  }
-`;
-
-export const SKY_VERTEX = /* glsl */`
-  varying vec3 vArah;
-  void main() { vArah = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }
-`;
-export const SKY_FRAGMENT = /* glsl */`
-  uniform vec3 uTop, uHorizon, uSun, uSunDir; uniform float uDay, uLamps; varying vec3 vArah;
-  float acak(vec2 a) { vec3 p = fract(vec3(a.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
-  float derau(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(acak(i), acak(i + vec2(1, 0)), f.x), mix(acak(i + vec2(0, 1)), acak(i + vec2(1, 1)), f.x), f.y); }
-  void main() {
-    vec3 d = normalize(vArah); float y = max(d.y, 0.0), m = max(dot(d, uSunDir), 0.0);
-    vec3 c = mix(uHorizon, uTop, pow(smoothstep(0.0, 0.62, y), 0.62));
-    c += vec3(0.16, 0.07, 0.05) * uLamps * exp(-y * 9.0);
-    c += uSun * (0.35 * pow(m, 24.0) * uDay + 2.0 * smoothstep(0.9988, 0.9994, m) * (0.35 + uDay) + 0.12 * pow(m, 90.0) * uLamps);
-    if (y > 0.02) {
-      vec2 q = d.xz / (y + 0.16) * 1.6; float awan = smoothstep(0.5, 0.86, derau(q) * 0.6 + derau(q * 2.3) * 0.28 + derau(q * 5.1) * 0.12) * smoothstep(0.02, 0.2, y);
-      c = mix(c, mix(uHorizon * 0.55 + 0.02, vec3(0.95), uDay * 0.85), awan * (0.28 + 0.5 * uDay));
-      vec2 b = vec2(atan(d.z, d.x) * 170.0, d.y * 230.0); float bintang = step(0.9975, acak(floor(b))) * smoothstep(0.5, 0.1, length(fract(b) - 0.5));
-      c += bintang * uLamps * smoothstep(0.1, 0.4, y) * (1.0 - awan);
-    }
-    gl_FragColor = vec4(c, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
   }
 `;
 

@@ -1,6 +1,6 @@
 import { CARS, PLATFORM_Y, type Platform, type Prop, type Track } from '../../types.ts';
 import { type Batch, Frame, Fx, type RGB, WHITE, dim, frameOf, rgb } from './batch.ts';
-import { DARK, type DetailLayers, type Kit, LAMP, STEEL, doubleSign } from './kit.ts';
+import { DARK, type DetailLayers, type Kit, LAMP, STEEL, drawSign } from './kit.ts';
 import { bin, vending } from './hall-props.ts';
 import { staff } from './shops.ts';
 import { span } from './tracks.ts';
@@ -18,23 +18,13 @@ function doorMarks(b: Batch, k: Kit, t: Track): void {
   });
 }
 
-function hangingSigns(b: Batch, k: Kit, p: Platform): void {
-  const cx = (p.area.x0 + p.area.x1) / 2, west = `rel:${p.tracks[0].number}`, east = `rel:${p.tracks[1].number}`;
-  for (const s of [5, 21, 45]) {
-    const [z] = span(p, s, s);
-    // Muka +z dibaca saat berjalan ke -z: barat ada di kiri.
-    doubleSign(b, k.atlas, cx - 1.82, z, [0, 1], Y + 2.62, 0.6, ['panah:kiri', west], [west, 'panah:kanan'], Y + 3.5);
-    doubleSign(b, k.atlas, cx + 1.82, z, [0, 1], Y + 2.62, 0.6, [east, 'panah:kanan'], ['panah:kiri', east], Y + 3.5);
-  }
-}
-
 function bench(b: Batch, fx: Fx, k: Kit, p: Platform, prop: Prop): void {
   const { x0, x1, z0, z1 } = prop.rect, cx = (x0 + x1) / 2, seat = rgb(p.service.line.color);
-  for (const f of [new Frame(cx + 0.7, z1, 0, -1), new Frame(cx - 0.7, z0, 0, 1)]) {
+  for (const [side, f] of [['timur', new Frame(cx + 0.7, z1, 0, -1)], ['barat', new Frame(cx - 0.7, z0, 0, 1)]] as const) {
     const n = 3, w = (z1 - z0) / n;
     for (let i = 0; i < n; i++) { f.box(b, i * w + 0.05, (i + 1) * w - 0.05, Y + 0.4, Y + 0.47, 0, 0.5, seat, 0.8, true); f.box(b, i * w + 0.05, (i + 1) * w - 0.05, Y + 0.5, Y + 0.95, 0.5, 0.57, dim(seat, 0.85)); }
     f.box(b, 0.05, z1 - z0 - 0.05, Y + 0.32, Y + 0.4, 0.18, 0.3, STEEL, 0.8, true); for (const u of [0.25, z1 - z0 - 0.35]) f.box(b, u, u + 0.1, Y, Y + 0.34, 0.18, 0.3, DARK);
-    f.panel(b, 0.02, 1.98, Y + 1.2, Y + 1.78, 0.64, k.atlas.uv(`nama:${p.service.id}`), [1.06, 1.06, 1.06]);
+    f.panel(b, 0.02, 1.98, Y + 1.2, Y + 1.78, 0.64, k.atlas.uv(`nama:${p.service.id}:${side}`), [1.06, 1.06, 1.06]);
   }
   b.box(cx - 0.05, cx + 0.05, Y + 1.14, Y + 1.84, z0 - 0.04, z0 + 2.04, DARK, 1, true); for (const z of [z0 + 0.1, z1 - 0.18]) b.box(cx - 0.04, cx + 0.04, Y, Y + 1.2, z, z + 0.08, STEEL);
   fx.shadow(x0 + 0.3, x1 - 0.3, z0, z1, Y, 0.5);
@@ -49,7 +39,7 @@ function kiosk(b: Batch, fx: Fx, k: Kit, prop: Prop): void {
     f.panel(b, 0.1, len - 0.1, Y + 1.04, Y + 2.15, 0.74, k.atlas.uv('isi:0'), [1, 1, 1], [1.15, 1.15, 1.15]);
     f.panel(b, 0.35, 2.65, Y + 2.24, Y + 2.58, -0.31, k.atlas.uv('toko:0'), [1.15, 1.15, 1.15]);
     for (let i = 0; i < 22; i++) { const a = 0.1 + (i % 11) * 0.255, d = 0.05 + Math.floor(i / 11) * 0.24; f.box(b, a, a + 0.2, Y + 1.02, Y + 1.12 + ((i * 7) % 5) * 0.025, d, d + 0.18, SNACK[(i * 5 + prop.seed) % SNACK.length]!); }
-    staff(b, f, u + 0.9, 0.62, rgb('#2f7a66'));
+    staff(b, f, u + 0.9, 0.62, rgb('#2f7a66'), Y);
     const [px, pz] = f.at(1.5, -0.8); fx.pool(px, pz, 1.5, 2.2, Y, [1, 0.85, 0.6], 0.3);
   }
   for (const z of [z0, z1 - 0.08]) for (const x of [x0, x1 - 0.08]) b.box(x, x + 0.08, Y + 1, Y + 2.2, z, z + 0.08, STEEL);
@@ -65,7 +55,7 @@ function drinks(b: Batch, fx: Fx, k: Kit, prop: Prop): void {
 
 export function buildDetail(D: DetailLayers, fx: Fx, k: Kit, p: Platform): void {
   for (const t of p.tracks) doorMarks(D.lit, k, t);
-  hangingSigns(D.signs, k, p);
+  for (const s of k.signs) if (s.at === 'peron' && s.platform === p) drawSign(D.signs, k.atlas, s);
   const inside = (r: Prop['rect']): boolean => r.x0 >= p.area.x0 && r.x1 <= p.area.x1 && r.z0 >= p.area.z0 && r.z1 <= p.area.z1;
   for (const prop of k.plan.props) {
     if (prop.y !== Y || !inside(prop.rect)) continue;

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { playRoute } from '../src/tokyo/core/bot.ts';
 import { decodeChallenge, encodeChallenge } from '../src/tokyo/core/challenge.ts';
 import { type City, DWELL, callOf, createCity, departuresAt, goesOn, isTerminus, nextDeparture } from '../src/tokyo/core/city.ts';
-import { IDLE, type Journey, boardable, canWait, startJourney, step, timeScale, trainAt } from '../src/tokyo/core/journey.ts';
+import { IDLE, type Journey, SKIP_LEAD, boardable, canWait, startJourney, step, timeScale, trainAt } from '../src/tokyo/core/journey.ts';
 import { distance, findPath, slide, snapToFloor } from '../src/tokyo/core/move.ts';
 import { ARRIVALS_ONLY, buildGrid, heightAt, isOpen, platformAt } from '../src/tokyo/core/plan.ts';
 import { BEST_PACE, PHONE_PACE, fareOf, findRoute, phoneRoutes, signature } from '../src/tokyo/core/router.ts';
@@ -117,6 +117,17 @@ describe('perjalanan', () => {
     const trip = tripTo('shinjuku', 'aoyama'), run = (hurry: boolean) => playRoute(city, trip, startJourney(city, trip), trip.best.legs, { hurry }).time;
     expect(run(true)).toBeLessThanOrEqual(run(false));
   });
+  test('di kereta waktunya real time; lompat berhenti menjelang stasiun, tidak pernah mundur atau melewatinya', () => {
+    const trip = tripTo('yoyogi', 'aoyama'), leg = trip.best.legs[0]!, ride = { way: leg.way, run: leg.run, boardIndex: leg.fromIndex, index: leg.fromIndex, car: 1, alight: false, boardedAt: leg.dep };
+    const on: Journey = { ...startJourney(city, trip), phase: 'riding', time: leg.dep, ride }, next = callOf(leg.way, leg.run, leg.fromIndex + 1)!;
+    expect(timeScale(on)).toBe(1);
+    expect(timeScale(step(city, trip, on, { ...IDLE, pace: 5 }, 0.1))).toBe(5);
+    const near = step(city, trip, on, { ...IDLE, action: 'skip' }, 0.1);
+    expect(near.time).toBe(next.arr - SKIP_LEAD);
+    expect(near.ride!.index).toBe(leg.fromIndex);
+    const again = step(city, trip, { ...near, time: next.arr - 3 }, { ...IDLE, action: 'skip' }, 0.1);
+    expect(again.time).toBeCloseTo(next.arr - 2.9);
+  });
   test('tidak minta turun: kebawa sampai stasiun terakhir lalu diturunkan', () => {
     const trip = tripTo('yoyogi', 'harajuku'), track = city.plan('yoyogi').platforms[0]!.tracks[0], door = track.doors[4]!;
     const start = { ...startJourney(city, trip), pos: door };
@@ -132,7 +143,7 @@ describe('perjalanan', () => {
     const trip = tripTo('yoyogi', 'harajuku'), track = city.plan('yoyogi').platforms[0]!.tracks[0];
     const idle = until({ ...startJourney(city, trip), pos: track.doors[1]! }, trip, (s) => canWait(city, trip, s));
     const waiting = step(city, trip, idle, { ...IDLE, action: 'wait' }, 1 / 30);
-    expect(timeScale(trip, waiting)).toBeGreaterThan(timeScale(trip, idle));
+    expect(timeScale(waiting)).toBeGreaterThan(timeScale(idle));
     const woke = until(waiting, trip, (s) => !s.waiting);
     expect(trainAt(city, 'yoyogi', track, woke.time, null)).not.toBeNull();
   });

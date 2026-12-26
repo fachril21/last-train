@@ -7,20 +7,24 @@ const SKY = /* glsl */`
 `;
 export const VERTEX_HEAD = /* glsl */`
   attribute vec2 aMix; attribute vec3 color;
-  uniform float uL, uMod, uCell, uS1280, uS960, uDens[32]; uniform vec4 uGap; uniform vec2 uOpp;
+  uniform float uL, uMod, uCell, uS1280, uS960, uDens[32]; uniform vec4 uGap, uBuka; uniform vec2 uOpp, uKuat;
   varying vec3 vPos, vNormal2, vLocal, vColor; varying vec2 vUv; flat varying vec4 vInfo; // vInfo: bagian, acak, kepadatan, luas
   ${HASH}
   /** Hasil: z relatif kereta, nomor putaran. Tiap putaran memberi isi baru, jadi tidak terasa berulang. */
   vec2 bungkus(float z0) { float p = z0 - uMod + uL * 0.5, c = floor(p / uL); return vec2(p - c * uL - uL * 0.5, uCell - c); }
   float padat(float z) { return uDens[int(mod(z + uS1280, 1280.0) / 40.0) & 31]; }
-  bool celah(float z, float w) { return abs(z - uGap.x) < 72.0 + w || abs(z - uGap.y) < 9.0 + w; }
+  /** uBuka: dua rentang milik stasiun, z relatif gerbong 0. Tanah naik setinggi rel di depannya. */
+  bool bersih(float z, float w) { return (z > uBuka.x - w && z < uBuka.y + w) || (z > uBuka.z - w && z < uBuka.w + w); }
+  float naik(float z) { vec2 d = vec2(max(uBuka.x - z, z - uBuka.y), max(uBuka.z - z, z - uBuka.w)); vec2 n = uKuat * (1.0 - smoothstep(vec2(0.0), vec2(160.0), d)); return 5.77 * max(n.x, n.y); }
+  float alas(float z) { return min(naik(z + 24.0), naik(z + 40.0)) - 7.0; }
+  bool celah(float z, float w) { return bersih(z + 32.0, w) || abs(z - uGap.x) < 72.0 + w || abs(z - uGap.y) < 9.0 + w; }
   void selesai(vec3 p, vec3 n) { vPos = p; vNormal2 = n; vColor = color; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }
 `;
 export const INSTANCE_HEAD = `attribute vec4 aSpot;\n${VERTEX_HEAD}`;
 
 export const FRAGMENT_HEAD = /* glsl */`
   ${SKY}
-  uniform sampler2D uSigns; uniform float uS960; uniform vec4 uGap;
+  uniform sampler2D uSigns; uniform float uS960, uDalam; uniform vec4 uGap, uBuka;
   varying vec3 vPos, vNormal2, vLocal, vColor; varying vec2 vUv; flat varying vec4 vInfo;
   ${HASH}
   float derau(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(acak(i.x, i.y), acak(i.x + 1.0, i.y), f.x), mix(acak(i.x, i.y + 1.0), acak(i.x + 1.0, i.y + 1.0), f.x), f.y); }
@@ -32,11 +36,12 @@ export const FRAGMENT_HEAD = /* glsl */`
     return albedo * (langit + kota + uSun * uSunI * 0.52 * max(0.0, dot(n, uSunDir)));
   }
   vec3 kabut(vec3 c, float batas) {
-    float d = jauh(), t = smoothstep(60.0, 470.0, d);
-    vec3 warna = mix(uHorizon, uTop, 0.12) + vec3(0.05, 0.025, 0.02) * uLamps;
-    return mix(c, warna, min(batas, t * (0.55 + 0.45 * t)));
+    float d = jauh(), t = smoothstep(40.0, 400.0, d); // habis di HANDOVER
+    return mix(c, uHorizon, min(batas, t * (0.55 + 0.45 * t)));
   }
   void keluar(vec3 c) {
+    bool milikStasiun = (vPos.z > uBuka.x && vPos.z < uBuka.y) || (vPos.z > uBuka.z && vPos.z < uBuka.w);
+    if (milikStasiun != (uDalam > 0.5)) discard; // uDalam 1: hanya digambar di dalam rentang
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -90,7 +95,7 @@ export const NEAR_VERTEX = /* glsl */`
     vLocal = bagian < 0.5 ? position * vec3(dalam, tinggi, lebar) + vec3(0.0, 0.0, 40.0) : position;
     vInfo = vec4(bagian, fract(r3 + 0.001), d, id + w.y * 17.0);
     if (!ada) p = vec3(0.0);
-    selesai(vec3(aSpot.x + aSpot.z * dalam * 0.5 + s * p.x, p.y - 7.0, w.x + 32.0 + s * p.z), vec3(s * normal.x, normal.y, s * normal.z));
+    selesai(vec3(aSpot.x + aSpot.z * dalam * 0.5 + s * p.x, p.y + alas(w.x), w.x + 32.0 + s * p.z), vec3(s * normal.x, normal.y, s * normal.z));
   }
 `;
 export const NEAR_FRAGMENT = /* glsl */`
@@ -125,7 +130,7 @@ export const HOUSE_VERTEX = /* glsl */`
     vLocal = position * ukuran + vec3(0.0, 0.0, 20.0);
     vInfo = vec4(aMix.x, r0, d, id + w.y * 17.0);
     if (!ada) p = vec3(0.0);
-    selesai(vec3(aSpot.x + aSpot.z * 5.0 + p.x, p.y - 7.0, w.x + 32.0 + p.z), n);
+    selesai(vec3(aSpot.x + aSpot.z * 5.0 + p.x, p.y + alas(w.x), w.x + 32.0 + p.z), n);
   }
 `;
 export const HOUSE_FRAGMENT = /* glsl */`
@@ -162,7 +167,7 @@ export const BOX_VERTEX = /* glsl */`
     vLocal = p + vec3(80.0, 0.0, 80.0);
     vInfo = vec4(0.0, fract(r2 * 7.0), d, id + w.y * 17.0);
     if (uSkyline < 0.5 && celah(w.x, s.z * 0.5)) p = vec3(0.0);
-    selesai(vec3(aSpot.x + p.x, p.y - 7.0, w.x + 32.0 + p.z), normal);
+    selesai(vec3(aSpot.x + p.x, p.y + (uSkyline > 0.5 ? -7.0 : alas(w.x)), w.x + 32.0 + p.z), normal);
   }
 `;
 export const BOX_FRAGMENT = /* glsl */`

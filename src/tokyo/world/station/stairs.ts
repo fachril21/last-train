@@ -1,6 +1,6 @@
 import { ISLAND_WIDTH, PLATFORM_Y, STAIR_LENGTH, STAIR_WIDTH, type Platform } from '../../types.ts';
 import { type Batch, Frame, type RGB, WHITE, blend, dim, rgb } from './batch.ts';
-import { CONCRETE, DARK, type Kit, LAMP, STAIR_HEAD, STEEL, type WingLayers, signBody, signFace, signWidth, tactile, tileUv, tileWall } from './kit.ts';
+import { CONCRETE, DARK, type Kit, LAMP, STAIR_HEAD, STEEL, type WingLayers, drawSign, tactile, tileUv, tileWall } from './kit.ts';
 
 const STEPS = 28, LANE = 2.6, SIDE = (ISLAND_WIDTH - STAIR_WIDTH) / 2, UNDER_CEILING = -1;
 const heightAt = (d: number): number => PLATFORM_Y - PLATFORM_Y * (d / STAIR_LENGTH);
@@ -65,8 +65,7 @@ function house(L: WingLayers, k: Kit, p: Platform, f: Frame, isUnder: boolean): 
   }
   tileWall(L.tile, f, 0, STAIR_WIDTH, open, top, 0, dim(WHITE, 0.85));
   f.box(L.lit, -SIDE, STAIR_WIDTH + SIDE, open - 0.02, open + 0.12, -0.06, 0, color, 0.9, true);
-  const [cx, cz] = f.at(2, -0.12), n = [-f.rz, f.rx] as const, keys = ['panahk:atas', 'aula'];
-  signBody(L.lit, cx, cz, n, open + 0.18, 0.5, signWidth(keys, 0.5), 0); signFace(L.lit, k.atlas, cx, cz, n, open + 0.18, 0.5, keys);
+  for (const s of k.signs) if (s.at === 'tangga' && s.platform === p) drawSign(L.lit, k.atlas, s);
   sides(L, p, top);
   const back = new Frame(f.at(-SIDE, 0)[0], f.at(0, STAIR_LENGTH)[1], f.rx, f.rz);
   if (!isUnder) back.panel(L.base, 0, ISLAND_WIDTH, y, -0.4, 0, undefined, dim(CONCRETE, 0.4));

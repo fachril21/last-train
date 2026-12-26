@@ -31,6 +31,7 @@ async function playThrough(page: Page, press: (name: RegExp) => Promise<void>, s
       await once('kereta');
       const label = (await page.locator('.kt-primary').textContent({ timeout: 500 }).catch(() => '')) ?? '';
       if (s.next === s.alightAt && !s.alight && /Turun di/.test(label)) await press(/Turun di/);
+      else if (await page.locator('.kt-skip').isHidden()) await page.keyboard.press('KeyN');
     } else if (s.goal && Math.hypot(s.goal.x - s.x, s.goal.z - s.z) > 1.2) {
       await page.evaluate((target) => (window as any).kt.queue({ target }), s.goal);
     } else {
@@ -110,6 +111,49 @@ const playSong = (page: Page, how: 'spasi' | 'sentuh') => page.evaluate((how) =>
   };
   frame();
 }), how);
+
+test('lari di tangga tidak membanting kamera, di layar secepat apa pun', async ({ page }) => {
+  await open(page, 'seed=7');
+  await page.getByRole('button', { name: /Perjalanan/ }).click();
+  await page.evaluate(() => (window as any).kt.choose('0'));
+  await page.waitForTimeout(500);
+  const turns = await page.evaluate(() => {
+    const { kt } = window as any, s = kt.session, stair = kt.city.plan(s.journey.station).platforms[0].stair, wing = kt.city.plan(s.journey.station).platforms[0].wing, dir = wing === 'selatan' ? 1 : -1;
+    return [60, 120, 240, 360, 1000].map((hz) => {
+      let z = (stair.z0 + stair.z1) / 2;
+      const at = () => ({ ...s.journey, pos: { x: (stair.x0 + stair.x1) / 2, z }, moving: true, running: true, path: [] });
+      kt.stage.update(s.trip, at(), s.guide(), () => [], [], 1); kt.stage.view.face(dir === 1 ? 0 : Math.PI);
+      const before = kt.stage.view.yaw;
+      for (let i = 0; i < 12; i++) { z += (dir * 6) / 60; kt.stage.update(s.trip, at(), s.guide(), () => [], [], 1 / hz); }
+      return Math.abs(kt.stage.view.yaw - before);
+    });
+  });
+  for (const turn of turns) expect(turn).toBeLessThan(0.05);
+});
+
+test('turun yang diminta sebelum tiba: karakter dan kamera melangkah dari keretanya, bukan dari stasiun sebelumnya', async ({ page }) => {
+  const errors = await open(page, 'seed=15');
+  await page.getByRole('button', { name: /Perjalanan/ }).click();
+  await page.evaluate(() => (window as any).kt.choose('0'));
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    const { kt } = window as any, s = kt.session, l = s.legs[0], arr = l.way.phase + l.run * l.way.service.headway + l.way.at[l.fromIndex + 1] - 40;
+    s.journey = { ...s.journey, phase: 'riding', time: arr - 2.5, ride: { way: l.way, run: l.run, boardIndex: l.fromIndex, index: l.fromIndex, car: 1, alight: true, boardedAt: l.dep } };
+    (window as any).far = 0;
+    const watch = () => {
+      const j = s.journey;
+      if (!j.ride) for (const p of [kt.stage.hero.group.position, kt.stage.view.camera.position]) (window as any).far = Math.max((window as any).far, Math.hypot(p.x - j.pos.x, p.z - j.pos.z));
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await expect.poll(() => page.evaluate(() => (window as any).kt.session.journey.ride === null)).toBe(true);
+  await page.waitForTimeout(1800);
+  const far = await page.evaluate(() => (window as any).far);
+  expect(far).toBeGreaterThan(0);
+  expect(far).toBeLessThan(25);
+  expect(errors).toEqual([]);
+});
 
 test('menunggu di desktop: minigame muncul sendiri, spasi memainkan nada, dapat semangat dan stempel', async ({ page }) => {
   const errors = await open(page, 'seed=7');
@@ -237,7 +281,7 @@ test.describe('HP', () => {
       } else {
         if (held) { await touch('touchEnd'); held = false; }
         const s = await read(page), label = (await page.locator('.kt-primary').textContent({ timeout: 500 }).catch(() => '')) ?? '', main = page.locator('.kt-primary');
-        if (s.riding) { if (shots === 1) { shots++; await shot(page, 'm4-kereta'); } if (s.next === s.alightAt && !s.alight && /Turun di/.test(label)) await main.tap({ timeout: 1000 }).catch(() => {}); }
+        if (s.riding) { if (shots === 1) { shots++; await shot(page, 'm4-kereta'); } if (s.next === s.alightAt && !s.alight && /Turun di/.test(label)) await main.tap({ timeout: 1000 }).catch(() => {}); else if (await page.locator('.kt-skip').isHidden()) await page.getByRole('button', { name: /Lompat/ }).tap({ timeout: 1000 }).catch(() => {}); }
         else if (s.screen === 'main') {
           if (!shots) { shots++; await shot(page, 'm4-peron'); }
           if (await main.isVisible()) await main.tap({ timeout: 1000 }).catch(() => {});

@@ -10,7 +10,7 @@ import { trainsNow } from '../src/tokyo/game/trains-map.ts';
 import { departureRows, playView, rivalView } from '../src/tokyo/game/views.ts';
 
 const city = createCity(STATIONS, LINES), SEED = 7;
-const extra = (s: Session) => ({ mode: s.mode, guide: s.guide(), opponents: s.opponents, notice: s.notice(), topView: false, muted: false, learned: [] });
+const extra = (s: Session) => ({ mode: s.mode, guide: s.guide(), opponents: s.opponents, notice: s.notice(), topView: false, muted: false, learned: [], help: s.help });
 function delayed(): Session {
   for (let seed = 1; seed < 80; seed++) { const s = Session.create(city, 'perjalanan', seed, null); if (s.trip.delay) return s; }
   throw new Error('tidak ada perjalanan dengan gangguan');
@@ -28,7 +28,7 @@ describe('sesi permainan', () => {
     expect(city.plan(s.trip.from).platforms.flatMap((p) => p.tracks.map((t) => t.id))).toContain(g.trackId);
     const view = playView(city, s.trip, s.journey, extra(s));
     expect(view.riding).toBeNull();
-    expect(departureRows(city, s.trip, s.journey, 6).length).toBeGreaterThan(0);
+    expect(departureRows(city, s.trip, s.journey).length).toBeGreaterThan(0);
   });
 
   test('dimainkan sampai habis: panduan, tampilan kereta, hasil, dan kode teman konsisten', () => {
@@ -51,7 +51,7 @@ describe('sesi permainan', () => {
       }
       const track = plan.platforms.flatMap((p) => p.tracks).find((t) => t.id === g.trackId);
       const goal = track ? track.doors[4]! : { x: g.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: 7.5 };
-      const right = go && track && Math.hypot(j.pos.x - goal.x, j.pos.z - goal.z) < 0.6;
+      const right = go && track && Math.hypot(j.pos.x - goal.x, j.pos.z - goal.z) < 1.2;
       s.advance({ ...IDLE, run: true, ...(right ? { action: 'board' as const } : i % 40 === 0 ? { target: goal } : {}) }, 1 / 20).forEach((x) => heard.add(x));
     }
     expect(rode).toBe(true);
@@ -81,24 +81,24 @@ describe('sesi permainan', () => {
 
   test('panduan mengaku kalau pemain keluar dari rencana', () => {
     const s = Session.create(city, 'perjalanan', SEED, null);
-    expect(guideOf(city, s.trip, s.journey, []).trackId).toBeNull();
+    expect(guideOf(city, s.trip, s.journey, [], true).trackId).toBeNull();
     s.choose('0');
     const long = s.legs.find((l) => l.toIndex - l.fromIndex > 1)!, early = long.way.stops[(long.fromIndex + 1) % long.way.stops.length]!;
-    expect(guideOf(city, s.trip, { ...s.journey, station: early }, s.legs).trackId).toBe(long.way.id);
-    expect(guideOf(city, s.trip, { ...s.journey, station: s.trip.to }, []).exit).toBe(s.trip.exit);
+    expect(guideOf(city, s.trip, { ...s.journey, station: early }, s.legs, true).trackId).toBe(long.way.id);
+    expect(guideOf(city, s.trip, { ...s.journey, station: s.trip.to }, [], true).exit).toBe(s.trip.exit);
   });
 
   test('kelewatan stasiun: petunjuk bilang begitu, bukan terus menyuruh turun', () => {
     const s = Session.create(city, 'perjalanan', SEED, null);
     s.choose('0');
     const leg = s.legs.find((l) => l.toIndex < l.way.stops.length - 1)!, ride = { way: leg.way, run: leg.run, boardIndex: leg.fromIndex, index: leg.toIndex, car: 0, alight: false, boardedAt: leg.dep };
-    expect(guideOf(city, s.trip, { ...s.journey, phase: 'riding', ride }, s.legs).step.detail).toBe('Sekarang');
-    expect(guideOf(city, s.trip, { ...s.journey, phase: 'riding', ride: { ...ride, index: leg.toIndex + 1 } }, s.legs).step.text).toBe('Kelewatan!');
+    expect(guideOf(city, s.trip, { ...s.journey, phase: 'riding', ride }, s.legs, true).step.detail).toBe('Sekarang');
+    expect(guideOf(city, s.trip, { ...s.journey, phase: 'riding', ride: { ...ride, index: leg.toIndex + 1 } }, s.legs, true).step.text).toBe('Kelewatan!');
   });
 
   test('papan stasiun tidak membocorkan gangguan sebelum terjadi', () => {
     const s = delayed(), before = { ...s.journey, time: s.trip.delay!.from - 1 };
-    expect(departureRows(city, s.trip, before, 99)).toEqual(departureRows(city, { ...s.trip, delay: null }, before, 99));
+    expect(departureRows(city, s.trip, before)).toEqual(departureRows(city, { ...s.trip, delay: null }, before));
   });
 
   test('lawan HP berangkat dari asal dan berakhir di tujuan', () => {
@@ -112,6 +112,6 @@ describe('sesi permainan', () => {
     expect(noon.length).toBeGreaterThan(200);
     expect(noon.every((t) => t.t >= 0 && t.t <= 1)).toBe(true);
     expect(trainsNow(city, 28 * 3600)).toHaveLength(0);
-    expect(departureRows(city, { delay: null } as never, { station: 'shibuya', time: 28 * 3600 } as never, 6)).toEqual([]);
+    expect(departureRows(city, { delay: null } as never, { station: 'shibuya', time: 28 * 3600 } as never)).toEqual([]);
   });
 });

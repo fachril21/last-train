@@ -1,30 +1,57 @@
-import type { ExitSide, Platform, StationPlan, Track } from '../../types.ts';
+import { ARRIVALS_ONLY } from '../../core/plan.ts';
+import { STATIONS } from '../../data/tokyo.ts';
+import type { ExitSide, Kind, Platform, StationPlan, Track } from '../../types.ts';
 import { fill, ring, text, type AtlasOrder, type Ctx } from './atlas.ts';
+import type { Arrow } from './papan.ts';
 import type { Theme } from './theme.ts';
 
 export const NAVY = '#10182e', EXIT_YELLOW = '#f7c61b';
 export const EXIT_KANJI: Readonly<Record<ExitSide, string>> = { barat: '西口', timur: '東口' };
-export type Arrow = 'kiri' | 'kanan' | 'atas' | 'bawah';
-const ANGLE: Readonly<Record<Arrow, number>> = { atas: 0, kanan: Math.PI / 2, bawah: Math.PI, kiri: -Math.PI / 2 };
+const ANGLE: Readonly<Record<Exclude<Arrow, 'balik'>, number>> = { atas: 0, kanan: Math.PI / 2, bawah: Math.PI, kiri: -Math.PI / 2 };
 
-export function drawTrack(c: Ctx, w: number, h: number, t: Track): void {
+const KANJI = new Map(STATIONS.map((s) => [s.name, s.kanji]));
+const isArrival = (t: Track): boolean => t.toward === ARRIVALS_ONLY;
+/** 'Shibuya · Shinagawa' menjadi '渋谷・品川方面'. */
+const towardKanji = (t: Track): string => `${t.toward.split(' · ').map((n) => KANJI.get(n) ?? n).join('・')}方面`;
+
+function drawNumber(c: Ctx, n: number, x: number, y: number, w: number): void {
+  fill(c, '#ffffff', x, y, w, 78, 10); text(c, String(n), x + w / 2, y + 41, n > 9 ? w * 0.76 : w * 0.95, NAVY, { align: 'center', weight: 800 });
+}
+function drawKind(c: Ctx, kind: Kind, x: number, y: number, w: number, h: number): void {
+  const isFast = kind === 'cepat';
+  fill(c, isFast ? '#d63a26' : '#3560bd', x, y, w, h, 6);
+  text(c, isFast ? '快速' : '各停', x + w / 2, y + h * 0.36, h * 0.4, '#ffffff', { align: 'center', max: w - 8, weight: 800 });
+  text(c, isFast ? 'CEPAT' : 'LOKAL', x + w / 2, y + h * 0.77, h * 0.27, '#ffffff', { align: 'center', max: w - 8 });
+}
+function drawTrack(c: Ctx, w: number, h: number, t: Track): void {
   const { line, kind } = t.service;
   fill(c, NAVY, 0, 0, w, h); fill(c, line.color, 0, h - 9, w, 9);
-  fill(c, '#ffffff', 12, 12, 78, 78, 10);
-  text(c, String(t.number), 51, 53, t.number > 9 ? 58 : 70, NAVY, { align: 'center', weight: 800 });
-  ring(c, line.letter, line.color, 142, 51, 39);
-  text(c, `ke ${t.toward}`, 194, 38, 43, '#ffffff', { max: w - 206 });
-  text(c, line.name, 194, 79, 23, '#b9c4e4', { weight: 600, max: w - 330 });
-  const isFast = kind === 'cepat';
-  fill(c, isFast ? '#e2452f' : '#3f69c4', w - 118, 65, 106, 29, 6);
-  text(c, isFast ? '快速 CEPAT' : '各停 LOKAL', w - 65, 80, 18, '#ffffff', { align: 'center', max: 100 });
+  drawNumber(c, t.number, 12, 12, 78); ring(c, line.letter, line.color, 142, 51, 39);
+  text(c, isArrival(t) ? 'Khusus kedatangan' : `ke ${t.toward}`, 194, 32, 43, isArrival(t) ? '#ffcf5c' : '#ffffff', { max: w - 206 });
+  text(c, isArrival(t) ? '到着専用・乗車できません' : towardKanji(t), 194, 66, 23, '#ffffff', { max: w - 292 });
+  text(c, line.name, 194, 90, 20, '#b9c4e4', { weight: 600, max: w - 292 });
+  drawKind(c, kind, w - 86, 54, 76, 46);
+}
+/** Kepingan ringkas untuk papan arah: dua nomor peron, huruf jalur, jenis. */
+function drawService(c: Ctx, w: number, h: number, p: Platform): void {
+  const { line, kind } = p.service;
+  fill(c, NAVY, 0, 0, w, h); fill(c, line.color, 0, h - 11, w - 6, 11);
+  p.tracks.forEach((t, i) => drawNumber(c, t.number, 8 + i * 66, 11, 62));
+  ring(c, line.letter, line.color, 180, 50, 38); drawKind(c, kind, 222, 13, 60, 74);
 }
 
 function drawArrow(c: Ctx, s: number, dir: Arrow, bg: string, fg: string): void {
   fill(c, bg, 0, 0, s, s);
+  if (dir === 'balik') { drawTurn(c, s, fg); return; }
   c.translate(s / 2, s / 2); c.rotate(ANGLE[dir]); c.fillStyle = fg;
   c.beginPath(); c.moveTo(0, -s * 0.36); c.lineTo(s * 0.32, -s * 0.02); c.lineTo(s * 0.12, -s * 0.02); c.lineTo(s * 0.12, s * 0.35);
   c.lineTo(-s * 0.12, s * 0.35); c.lineTo(-s * 0.12, -s * 0.02); c.lineTo(-s * 0.32, -s * 0.02); c.closePath(); c.fill();
+}
+/** Putar balik: tangganya di belakang pembaca. */
+function drawTurn(c: Ctx, s: number, fg: string): void {
+  c.strokeStyle = c.fillStyle = fg; c.lineWidth = s * 0.15;
+  c.beginPath(); c.moveTo(s * 0.72, s * 0.84); c.lineTo(s * 0.72, s * 0.4); c.arc(s * 0.52, s * 0.4, s * 0.2, 0, Math.PI, true); c.lineTo(s * 0.32, s * 0.56); c.stroke();
+  c.beginPath(); c.moveTo(s * 0.32, s * 0.86); c.lineTo(s * 0.1, s * 0.54); c.lineTo(s * 0.54, s * 0.54); c.closePath(); c.fill();
 }
 
 function drawExit(c: Ctx, w: number, h: number, side: ExitSide): void {
@@ -34,16 +61,18 @@ function drawExit(c: Ctx, w: number, h: number, side: ExitSide): void {
   text(c, side === 'barat' ? '出口  West Exit' : '出口  East Exit', 166, 83, 25, '#4a3f12', { max: w - 176 });
 }
 
-function drawPlate(c: Ctx, w: number, h: number, p: Platform, plan: StationPlan): void {
-  const { line } = p.service, [a, b] = p.tracks;
+/** side: sisi pembaca. Kereta arah 1 melaju ke selatan, jadi dari timur ia pergi ke kiri. null: tanpa panah, untuk dinding. */
+function drawPlate(c: Ctx, w: number, h: number, p: Platform, plan: StationPlan, side: 'timur' | 'barat' | null): void {
+  const { line } = p.service, [south, north] = p.tracks, [left, right] = side === 'timur' ? [south, north] : [north, south];
   fill(c, '#fbfaf5', 0, 0, w, h);
   text(c, plan.station.kanji, w / 2, 32, 42, '#141b30', { align: 'center', max: w * 0.6, weight: 800 });
   text(c, plan.station.name, w / 2, 70, 25, '#3a4460', { align: 'center', max: w * 0.6 });
   fill(c, line.color, 0, 88, w, 22);
   fill(c, '#ffffff', w / 2 - 13, 88, 26, 22);
   ring(c, line.letter, line.color, 40, 44, 28);
-  text(c, `◀ ${b.toward}`, 10, 121, 17, '#3a4460', { max: w * 0.45 });
-  text(c, `${a.toward} ▶`, w - 10, 121, 17, '#3a4460', { align: 'right', max: w * 0.45 });
+  if (side === null) return;
+  if (!isArrival(left)) text(c, `◀ ${left.toward}`, 10, 121, 17, '#3a4460', { max: w * 0.45 });
+  if (!isArrival(right)) text(c, `${right.toward} ▶`, w - 10, 121, 17, '#3a4460', { align: 'right', max: w * 0.45 });
 }
 
 function drawStationName(c: Ctx, w: number, h: number, plan: StationPlan, t: Theme): void {
@@ -69,13 +98,14 @@ function drawDoorMark(c: Ctx, w: number, h: number, car: number, color: string):
 
 export function orderSigns(o: AtlasOrder, plan: StationPlan, t: Theme): void {
   for (const p of plan.platforms) {
-    for (const track of p.tracks) o.add(`rel:${track.number}`, 448, 112, (c, w, h) => drawTrack(c, w, h, track));
+    for (const track of p.tracks) o.add(`rel:${track.number}`, 560, 112, (c, w, h) => drawTrack(c, w, h, track));
     const id = p.service.id, color = p.service.line.color;
-    o.add(`nama:${id}`, 448, 132, (c, w, h) => drawPlate(c, w, h, p, plan));
+    o.add(`layanan:${id}`, 291, 112, (c, w, h) => drawService(c, w, h, p));
+    for (const side of ['timur', 'barat', null] as const) o.add(side ? `nama:${id}:${side}` : `nama:${id}`, 448, 132, (c, w, h) => drawPlate(c, w, h, p, plan, side));
     o.add(`tangga:${id}`, 192, 192, (c, w) => drawStairMark(c, w, p));
     for (let car = 1; car <= 4; car++) o.add(`gerbong:${color}:${car}`, 112, 80, (c, w, h) => drawDoorMark(c, w, h, car, color));
   }
-  for (const a of ['kiri', 'kanan', 'atas', 'bawah'] as const) {
+  for (const a of ['kiri', 'kanan', 'atas', 'bawah', 'balik'] as const) {
     o.add(`panah:${a}`, 112, 112, (c, w) => { drawArrow(c, w, a, NAVY, '#ffffff'); });
     o.add(`panahk:${a}`, 112, 112, (c, w) => { drawArrow(c, w, a, EXIT_YELLOW, '#15130c'); });
   }

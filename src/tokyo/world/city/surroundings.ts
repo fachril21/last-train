@@ -8,10 +8,11 @@ import { createBlocks, createFacadeMaterial, createKitMaterial } from './materia
 import { createSigns } from './signs.ts';
 import { layBuildings } from './streetBuildings.ts';
 import { layStreets } from './streetDetail.ts';
-import { createFrame, GROUND_Y, type Tree } from './streetFrame.ts';
+import { createFrame, GROUND_Y, REACH, RIM, type Tree } from './streetFrame.ts';
 import { createTraffic } from './traffic.ts';
 
-export interface Surroundings { readonly group: THREE.Group; update(time: number, dt: number): void; dispose(): void }
+export interface Surroundings { readonly group: THREE.Group; update(time: number, dt: number): void; /** true saat pemain di dalam kereta: dekor jauh dan langit diserahkan ke pemandangan perjalanan. */ setRiding(on: boolean): void; dispose(): void }
+const HAZE = 0.0023, HAZE_FAR = 0.005, HAZE_OVER = 450, UNDER_MASK = -250;
 
 function createTrees(trees: readonly Tree[], material: THREE.Material): THREE.InstancedMesh {
   const k = new Kit();
@@ -35,20 +36,29 @@ function createWires(points: readonly number[], atmos: Atmos): THREE.LineSegment
 
 /** Kota di sekitar stasiun permukaan. Cahaya hemisphere/directional datang dari integrator; camera.far sebaiknya >= 700. */
 export function createSurroundings(plan: StationPlan, o: { time: number }): Surroundings {
-  const atmos = createAtmos(0.0023), group = new THREE.Group(), frame = createFrame(plan), kitMaterial = createKitMaterial(atmos, { ground: GROUND_Y, reach: 7, power: 0.36 }), height = { value: 720 };
+  const atmos = createAtmos(HAZE), group = new THREE.Group(), frame = createFrame(plan), kitMaterial = createKitMaterial(atmos, { ground: GROUND_Y, reach: 7, power: 0.36 }), height = { value: 720 };
   layBuildings(frame);
   layStreets(frame);
-  const signs = createSigns(frame.signs, atmos), traffic = createTraffic(frame, kitMaterial, atmos), points = createGlowPoints(frame.lights, atmos, height);
+  const signs = createSigns(frame.signs, atmos), traffic = createTraffic({ ...frame, z0: frame.z0 + REACH + 40 - RIM, z1: frame.z1 - REACH - 40 + RIM }, kitMaterial, atmos), points = createGlowPoints(frame.lights, atmos, height);
   points.onBeforeRender = (renderer) => { height.value = renderer.domElement.height; };
   const lampLayer = [createGlowPools(frame.pools, atmos), points];
+  const facade = createFacadeMaterial(atmos, { cell: [2.5, 3.3], ground: 3.2, first: 4.2, lit: 0.46, power: 1 }), blocks = createBlocks(frame.blocks, facade);
+  const far = [createSkyDome(atmos), new THREE.Mesh(frame.farKit.geometry(), kitMaterial), createBlocks(frame.farBlocks, facade)];
   group.add(
-    createSkyDome(atmos), new THREE.Mesh(frame.kit.geometry(), kitMaterial), createBlocks(frame.blocks, createFacadeMaterial(atmos, { cell: [2.5, 3.3], ground: 3.2, first: 4.2, lit: 0.46, power: 1 })),
-    signs.mesh, createTrees(frame.trees, kitMaterial), createWires(frame.wires, atmos), traffic.group, ...lampLayer,
+    ...far, new THREE.Mesh(frame.kit.geometry(), kitMaterial), blocks, signs.mesh, createTrees(frame.trees, kitMaterial), createWires(frame.wires, atmos), traffic.group, ...lampLayer,
   );
+  // Dari dekat jernih, dari kereta yang menjauh larut penuh sebelum stasiun disembunyikan.
+  const middle = new THREE.Vector3(), half = (frame.z1 - frame.z0) / 2;
+  blocks.onBeforeRender = (_r, _s, camera) => {
+    const away = Math.abs(camera.matrixWorld.elements[14]! - group.getWorldPosition(middle).z - (frame.z0 + frame.z1) / 2) - half;
+    atmos.uniforms.uHazeK.value = THREE.MathUtils.lerp(HAZE, HAZE_FAR, THREE.MathUtils.smoothstep(away, 0, HAZE_OVER));
+  };
+  group.traverse((o) => { if (!(o instanceof THREE.Mesh) || (o.material as THREE.Material).transparent) return; o.renderOrder = UNDER_MASK; }); // sebelum lubang terowongan dikunci oleh pemandangan perjalanan
+  far[0]!.renderOrder = UNDER_MASK - 1; blocks.renderOrder = UNDER_MASK - 0.5;
   const update = (time: number, dt: number) => {
-    atmos.set(time, dt); traffic.update(dt);
+    atmos.set(time, dt); atmos.uniforms.uTime.value = time; traffic.update(dt);
     for (const layer of lampLayer) layer.visible = atmos.uniforms.uLamp.value > 0.01;
   };
   update(o.time, 0);
-  return { group, update, dispose() { group.removeFromParent(); signs.texture.dispose(); disposeTree(group); } };
+  return { group, update, setRiding(on) { for (const o of far) o.visible = !on; }, dispose() { group.removeFromParent(); signs.texture.dispose(); disposeTree(group); } };
 }

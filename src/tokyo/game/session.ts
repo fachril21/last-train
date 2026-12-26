@@ -2,18 +2,20 @@ import { hash } from '../core/rng.ts';
 import type { StationId } from '../types.ts';
 import { formatClock } from '../../core/time.ts';
 import { type Challenge, encodeChallenge } from '../core/challenge.ts';
-import { type City, nextDeparture } from '../core/city.ts';
-import { type Input, type Journey, boardable, canWait, currentCall, facingTrack, nearestCar, startJourney, step, trainAt } from '../core/journey.ts';
+import { type City, callOf, isTerminus, nextDeparture } from '../core/city.ts';
+import { APPROACH, type Input, type Journey, boardable, canWait, currentCall, facingTrack, nearestCar, startJourney, step, trainAt } from '../core/journey.ts';
 import { type Leg, type Route, findRoute, BEST_PACE } from '../core/router.ts';
 import { lossesOf } from '../core/summary.ts';
 import { type Trip, type TripMode, createTrip, dailySeed } from '../core/trips.ts';
 import type { Mode, ResultView, RouteView } from '../ui/model.ts';
-import { askPhone, guideOf, trackOf } from './guide.ts';
+import { platformAt } from '../core/plan.ts';
+import { askPhone, guideOf } from './guide.ts';
 import { type GhostSample, readGhost, readProgress, saveGhost, saveProgress } from './storage.ts';
 import { type Opponent, legView, learnKey, marksOf, routeViews, tripCard } from './views.ts';
 
-export type Signal = 'naik' | 'turun' | 'pintu' | 'berangkat' | 'masuk' | 'gangguan' | 'gerbang' | 'kalah';
-const STILL_SECONDS = 1, SAMPLE_REAL = 0.35, DEPART_CHIME = 14;
+export type Signal = 'naik' | 'turun' | 'pintu' | 'berangkat' | 'menjelang' | 'masuk' | 'gangguan' | 'gerbang' | 'kalah';
+const STILL_SECONDS = 2, // cukup untuk membaca papan tanpa kehilangan waktu
+  SAMPLE_REAL = 0.35, DEPART_CHIME = 14, NEXT_STOP = 26; // detik game sebelum tiba, saat stasiun berikutnya disebut
 const PHONE_COLOR = '#f08a24', GHOST_COLOR = '#53d3e6', FRIEND_COLOR = '#e0568a';
 
 /** Satu perjalanan dari memilih rute sampai hasil. Tidak tahu apa-apa soal DOM atau three.js. */
@@ -26,6 +28,7 @@ export class Session {
   started = false;
   readonly stamps: StationId[] = []; // stempel baru di perjalanan ini
   private still = 0;
+  private justArrived = false; // masih di peron tempat turun: diam di sini berarti mencari arah, bukan menunggu
   private resting = false; // pemain memilih waktu normal; berlaku sampai ia berjalan lagi
   private samples: GhostSample[] = [];
   private lastSample = -1;
@@ -62,7 +65,9 @@ export class Session {
     this.started = true;
     return true;
   }
-  guide() { return guideOf(this.city, this.trip, this.journey, this.legs); }
+  /** Petunjuk peron lengkap: selalu di perjalanan pertama, sesudah itu hanya kalau diminta. */
+  help = readProgress().trips === 0;
+  guide() { return guideOf(this.city, this.trip, this.journey, this.legs, this.help); }
   notice(): string | null {
     const { delay } = this.trip;
     if (!delay || this.journey.time < delay.from) return null;
@@ -77,7 +82,7 @@ export class Session {
     return this.signals(before, after);
   }
 
-  /** Berdiri diam di rel yang benar berarti menunggu: waktu dipercepat tanpa harus mencari tombol. */
+  /** Berdiri diam di peron berarti menunggu: waktu dipercepat tanpa harus mencari tombol. */
   private autoWait(input: Input, dt: number, reading: boolean): Input {
     const j = this.journey;
     if (reading) { this.still = 0; return j.waiting ? { ...input, action: 'rest' } : input; }
@@ -87,13 +92,14 @@ export class Session {
     this.still += dt;
     if (this.still < STILL_SECONDS) return input;
     this.still = 0;
-    return canWait(this.city, this.trip, j) && this.trainComing() ? { ...input, action: 'wait' } : input;
+    if (!platformAt(this.city.plan(j.station), j.pos)) this.justArrived = false;
+    return !this.justArrived && canWait(this.city, this.trip, j) && this.trainComing() ? { ...input, action: 'wait' } : input;
   }
 
-  /** Di depan pemain ada rel yang disarankan, dan malam ini masih ada kereta di sana. */
+  /** Malam ini masih ada kereta di rel terdekat. Sengaja tidak memeriksa apakah rel itu benar: mencari peron adalah tugas pemain. */
   private trainComing(): boolean {
     const j = this.journey, id = facingTrack(this.city, j)?.id, stop = this.city.stopsAt.get(j.station)!.find((s) => s.way.id === id);
-    return stop !== undefined && id === this.guide().trackId && nextDeparture(stop, j.time, this.trip.delay) !== null;
+    return stop !== undefined && !isTerminus(stop) && nextDeparture(stop, j.time, this.trip.delay) !== null;
   }
 
   /** Kereta di rel terdekat sedang membuka pintu, walau pemain belum di depan pintunya. */
@@ -106,7 +112,9 @@ export class Session {
   guideLine() { return facingTrack(this.city, this.journey)!.service.line; }
 
   private sample(j: Journey): void {
-    if (j.real - this.lastSample < SAMPLE_REAL && j.phase !== 'arrived') return;
+    // Di kereta cukup satu titik per stasiun: perjalanan real time bisa puluhan menit.
+    const still = j.ride !== null && this.samples.at(-1)?.[1] === currentCall(this.trip, j.ride).station && this.samples.at(-1)?.[2] === -999;
+    if ((still || j.real - this.lastSample < SAMPLE_REAL) && j.phase !== 'arrived') return;
     this.lastSample = j.real;
     const at = j.ride ? [currentCall(this.trip, j.ride).station, -999, -999] as const : [j.station, round(j.pos.x), round(j.pos.z)] as const;
     this.samples.push([Math.round(j.time * 10) / 10, ...at]);
@@ -116,22 +124,24 @@ export class Session {
     const out: Signal[] = [], { delay } = this.trip;
     if (delay && a.time < delay.from && b.time >= delay.from) out.push('gangguan');
     if (!a.ride && b.ride) out.push('naik');
-    if (a.ride && !b.ride) { out.push('turun'); this.learn(b); }
+    if (a.ride && !b.ride) { out.push('turun'); this.learn(b); this.justArrived = true; }
     if (b.phase === 'arrived') out.push('gerbang');
     if (b.phase === 'lost') out.push('kalah');
     if (b.ride) {
       const call = currentCall(this.trip, b.ride);
       if (a.ride && a.ride.index !== b.ride.index) out.push('pintu');
+      const next = callOf(b.ride.way, b.ride.run, b.ride.index + 1, delay);
       if (a.time < call.dep && b.time >= call.dep) out.push('berangkat');
+      if (next && a.time < next.arr - NEXT_STOP && b.time >= next.arr - NEXT_STOP) out.push('menjelang');
     } else if (b.phase === 'station') out.push(...this.platformSignals(a, b));
     return out;
   }
 
   private platformSignals(a: Journey, b: Journey): Signal[] {
-    const id = this.guide().trackId, track = id && trackOf(this.city, b.station, id), t = track && trainAt(this.city, b.station, track, b.time, this.trip.delay);
+    const track = facingTrack(this.city, b), t = track && trainAt(this.city, b.station, track, b.time, this.trip.delay);
     if (!t || a.station !== b.station) return [];
     const crossed = (at: number) => a.time < at && b.time >= at;
-    return [...(crossed(t.arr - 20) ? ['masuk' as const] : []), ...(crossed(t.arr) ? ['pintu' as const] : []), ...(crossed(t.dep - DEPART_CHIME) ? ['berangkat' as const] : [])];
+    return [...(crossed(t.arr - APPROACH + 5) ? ['masuk' as const] : []), ...(crossed(t.arr) ? ['pintu' as const] : []), ...(crossed(t.dep - DEPART_CHIME) ? ['berangkat' as const] : [])];
   }
 
   private learn(j: Journey): void {

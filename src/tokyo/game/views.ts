@@ -31,8 +31,9 @@ export function routeViews(city: City, trip: Trip, time: number, routes: readonl
   }));
 }
 
-export function departureRows(city: City, trip: Trip, j: Journey, limit: number): DepartureRow[] {
-  return departuresAt(city, j.station, j.time, announcedDelay(trip, j.time), 1).slice(0, limit).map((d) => {
+/** Kereta berikutnya di setiap rel. Semuanya, karena papan di peron dan kepala tangga mencari relnya di sini. */
+export function departureRows(city: City, trip: Trip, j: Journey): DepartureRow[] {
+  return departuresAt(city, j.station, j.time, announcedDelay(trip, j.time), 1).map((d) => {
     const track = trackOf(city, j.station, d.way.id)!, { line, kind } = d.way.service, late = trip.delay?.lineId === line.id && j.time >= trip.delay.from;
     return { trackNumber: track.number, letter: line.letter, color: line.color, kind, toward: track.toward, time: formatClock(d.dep), note: late ? 'Terlambat' : j.time >= d.arr ? 'Pintu terbuka' : '' };
   });
@@ -50,14 +51,14 @@ export function rivalView(city: City, o: Opponent, time: number): Rival & { stat
   return { id: o.id, label: o.label, color: o.color, stationId: at.station, stationName: city.stations.get(at.station)!.name, status: done ? `sampai ${formatClock(o.arrive)}` : `sejak ${formatClock(at.time)}` };
 }
 
-export interface PlayExtra { readonly mode: Mode; readonly guide: Guide; readonly opponents: readonly Opponent[]; readonly notice: string | null; readonly topView: boolean; readonly muted: boolean; readonly learned: readonly string[] }
+export interface PlayExtra { readonly mode: Mode; readonly guide: Guide; readonly opponents: readonly Opponent[]; readonly notice: string | null; readonly topView: boolean; readonly muted: boolean; readonly learned: readonly string[]; readonly help: boolean }
 export const learnKey = (station: StationId, serviceId: string) => `${station}|${serviceId}`;
 
 export function playView(city: City, trip: Trip, j: Journey, x: PlayExtra): PlayView {
   const here = city.stations.get(j.ride ? currentCall(trip, j.ride).station : j.station)!;
   return {
     trip: tripCard(city, trip, x.mode), time: j.time, target: trip.target, place: here.name, placeKanji: here.kanji,
-    where: j.ride ? 'kereta' : platformAt(city.plan(j.station), j.pos) ? 'peron' : 'aula', step: x.guide.step, speed: timeScale(trip, j), stamina: j.stamina, spirit: j.spirit, exhausted: j.exhausted,
+    where: j.ride ? 'kereta' : platformAt(city.plan(j.station), j.pos) ? 'peron' : 'aula', step: x.guide.step, speed: timeScale(j), stamina: j.stamina, spirit: j.spirit, help: x.help, pace: j.pace, exhausted: j.exhausted,
     primary: primaryOf(city, trip, j, boardable(city, trip, j) !== null)?.label ?? null, canWait: canWait(city, trip, j), waiting: j.waiting,
     riding: j.ride ? ridingView(city, trip, j, x) : null, notice: x.notice,
     rivals: x.opponents.map((o) => rivalView(city, o, j.time)), topView: x.topView, muted: x.muted,

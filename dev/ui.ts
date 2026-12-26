@@ -70,7 +70,7 @@ const trip: TripCard = { mode: params.get('layar') === 'kalah' ? 'terakhir' : 'p
 const base: PlayView = {
   trip, time: T0 + 60, target: routes[0]!.arrive, place: isLong ? longest.name : here.name, placeKanji: isLong ? longest.kanji : here.kanji, where: 'aula',
   step: { text: `Peron 3, arah ${legsA[0]!.toward}`, detail: 'Turun tangga di sayap selatan. Berangkat 22:15', color: legsA[0]!.color, letter: legsA[0]!.letter },
-  speed: 5, stamina: 0.55, spirit: 0.4, exhausted: false, primary: 'Turun ke peron', canWait: true, waiting: false, riding: null, notice: null, topView: false, muted: false,
+  speed: 5, stamina: 0.55, spirit: 0.4, help: false, pace: 1, exhausted: false, primary: 'Turun ke peron', canWait: true, waiting: false, riding: null, notice: null, topView: false, muted: false,
   rivals: [{ id: '1', label: 'Rute HP', color: '#8fb4ff', stationName: here.name, status: 'menunggu kereta' }, { id: '2', label: 'Dimas', color: '#ffb35c', stationName: legsA[0]!.to, status: 'ganti jalur' }],
 };
 const riding: PlayView = { ...base, where: 'kereta', primary: 'Bersiap turun', speed: 60, notice: 'Jalur ini telat sekitar 4 menit karena pemeriksaan rel.', step: { ...base.step, text: `Turun di ${legsA[0]!.to}`, detail: '4 stasiun lagi. Pindah gerbong biar dekat tangga' },
@@ -98,7 +98,7 @@ const calls: string[] = [];
 const log = (name: string) => (...args: readonly unknown[]) => { calls.push([name, ...args].join(':')); };
 const actions = Object.fromEntries(['start', 'chooseRoute', 'replan', 'openPhone', 'primary', 'wait', 'changeCar', 'run', 'toggleTop', 'mute', 'retry', 'next', 'title'].map((n) => [n, log(n)])) as unknown as Actions;
 const ui = createUi(document.querySelector<HTMLElement>('#app')!, { stations, lines }, actions);
-const phone = (playing: boolean) => ui.showPhone({ trip, time: T0, hereId: here.id, routes, chosen: playing ? 'a' : null, firstTime: !playing });
+const phone = (playing: boolean) => ui.showPhone({ trip, time: T0, hereId: here.id, routes, chosen: playing ? 'a' : null, firstTime: !playing, help: params.has('bantu') });
 const screens: Readonly<Record<string, () => void>> = {
   judul: () => ui.showTitle({ stationCount: stations.length, lineCount: lines.length, visited: 48, wins: 7, trips: 19, stamps: 12, dailyDone: true }),
   hp: () => phone(false), main: () => ui.showPlay(base), tunggu: () => ui.showPlay({ ...base, where: 'peron', waiting: true, primary: null, exhausted: true, stamina: 0.05, topView: true, muted: true, notice: 'Jalur ini telat sekitar 4 menit.' }),

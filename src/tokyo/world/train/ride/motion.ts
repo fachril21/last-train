@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../core/rng.ts';
 import { skyAt } from '../../sky.ts';
+import { type Clear, HANDOVER, type Span, gapTo } from './clear.ts';
 import type { RideState } from './index.ts';
 
 const BINS = 32, BIN = 40, WINDOW = BINS * BIN, SEGMENT = 1600, MEET = 700, NOWHERE = 1e5, OPPOSITE_X = 4.2;
-const SKY_STEP = 20; // detik game sebelum langit dihitung ulang
+const RAMP_FROM = 240, CROSSING = 76; // tanah mulai naik setelah stasiun tampil; setengah panjang sungai
+export const SKY_STEP = 20; // detik game sebelum langit dihitung ulang
 const mod = (a: number, b: number) => a - Math.floor(a / b) * b;
 /** Acak 0..1 dari bilangan bulat tanpa alokasi. */
 function chance(n: number, salt: number): number {
@@ -14,7 +16,7 @@ function chance(n: number, salt: number): number {
 }
 interface Layer { readonly length: number; readonly parallax: number; readonly mod: { value: number }; readonly cell: { value: number } }
 
-export interface Motion { readonly common: Record<string, THREE.IUniform>; layer(length: number, parallax: number): Record<string, THREE.IUniform>; update(o: RideState): void }
+export interface Motion { readonly common: Record<string, THREE.IUniform>; layer(length: number, parallax: number): Record<string, THREE.IUniform>; /** Rentang stasiun, dan terowongan di bawah aulanya. */ readonly clears: THREE.Vector4; readonly tunnels: THREE.Vector4; update(o: RideState, trainZ0: number): void }
 
 /** Mengubah jarak tempuh menjadi beberapa uniform. Tidak ada alokasi per frame. */
 export function createMotion(): Motion {
@@ -22,8 +24,15 @@ export function createMotion(): Motion {
   const u = {
     uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) },
     uDay: num(1), uLamps: num(0), uSunI: num(1), uLit: num(0), uDensity: num(0.5), uS1280: num(0), uS960: num(0),
-    uDens: { value: new Float32Array(BINS) }, uGap: { value: new THREE.Vector4(NOWHERE, NOWHERE, 0, 0) }, uOpp: { value: new THREE.Vector2(NOWHERE, OPPOSITE_X) },
+    uDens: { value: new Float32Array(BINS) }, uGap: { value: new THREE.Vector4(NOWHERE, NOWHERE, 0, 0) }, uOpp: { value: new THREE.Vector2(NOWHERE, OPPOSITE_X) }, uKuat: { value: new THREE.Vector2() },
   };
+  const clears = new THREE.Vector4(), tunnels = new THREE.Vector4();
+  const put = (v: THREE.Vector4, slot: 0 | 2, s: Span | null | undefined, trainZ0: number) => { v.setComponent(slot, s ? s.z0 - trainZ0 : NOWHERE); v.setComponent(slot + 1, s ? s.z1 - trainZ0 : -NOWHERE); };
+  const claim = (slot: 0 | 2, c: Clear | null | undefined, trainZ0: number) => {
+    put(clears, slot, c, trainZ0); put(tunnels, slot, c?.tunnel, trainZ0);
+    u.uKuat.value.setComponent(slot / 2, c ? 1 - THREE.MathUtils.smoothstep(gapTo(c, trainZ0), RAMP_FROM, HANDOVER) : 0);
+  };
+  const taken = (z: number) => (z + 32 > clears.x - CROSSING && z + 32 < clears.y + CROSSING) || (z + 32 > clears.z - CROSSING && z + 32 < clears.w + CROSSING);
   const layers: Layer[] = [];
   let seed = Number.NaN, origin = 0, lastBin = 0, skyTime = Number.NaN;
 
@@ -52,17 +61,21 @@ export function createMotion(): Motion {
     const river2 = next ? (seg + 1) * SEGMENT + 200 + chance(seg + 1, 1) * 400 : river, road2 = prev ? (seg - 1) * SEGMENT + 1000 + chance(seg - 1, 2) * 400 : road;
     u.uGap.value.x = chance(seg + next, 3) < 0.65 ? river2 - shift : NOWHERE;
     u.uGap.value.y = chance(seg - prev, 4) < 0.8 ? road2 - shift : NOWHERE;
+    if (taken(u.uGap.value.x)) u.uGap.value.x = NOWHERE;
+    if (taken(u.uGap.value.y)) u.uGap.value.y = NOWHERE;
     const m = Math.floor(shift / MEET), meet = m * MEET + MEET / 2 + (chance(m, 6) - 0.5) * 160;
     u.uOpp.value.set(chance(m, 7) < 0.75 ? 2 * (meet - shift) : NOWHERE, -OPPOSITE_X * dir);
   };
   return {
+    clears, tunnels,
     common: u as Record<string, THREE.IUniform>,
     layer(length, parallax) {
       const layer: Layer = { length, parallax, mod: num(0), cell: num(0) };
       layers.push(layer);
       return { uL: num(length), uMod: layer.mod, uCell: layer.cell };
     },
-    update(o) {
+    update(o, trainZ0) {
+      claim(0, o.clear, trainZ0); claim(2, o.clear2, trainZ0);
       const fresh = o.seed !== seed;
       if (fresh) { seed = o.seed; origin = Math.floor(mulberry32(o.seed)() * 40) * SEGMENT / 2; }
       const shift = origin + o.travelled * o.dir;

@@ -37,14 +37,14 @@ export function legStrip(legs: readonly LegView[], patternOf: PatternOf): HTMLEl
 }
 
 /** Urutan naik-turun lengkap untuk rute yang sedang dibuka. */
-export function legDetail(leg: LegView, patternOf: PatternOf, nameOf: (id: string) => string): HTMLElement {
+export function legDetail(leg: LegView, patternOf: PatternOf, nameOf: (id: string) => string, help: boolean): HTMLElement {
   const between = leg.stopIds.slice(1, -1).map(nameOf), minutes = minutesBetween(leg.dep, leg.arr);
   return h('li', { '--line': leg.color, '--on-line': inkOn(leg.color) },
     h('i', { class: `kt-rail kt-p-${patternOf(leg.lineId)}` }),
     h('p', { class: 'kt-stop' }, h('time', {}, clock(leg.dep)), h('strong', {}, leg.from)),
     h('div', { class: 'kt-leg-info' },
       h('p', {}, badge(leg.letter, leg.color), h('span', {}, leg.lineName), h('span', { class: 'kt-kind', 'data-kind': leg.kind }, kindLabel(leg.kind))),
-      h('p', {}, h('b', {}, `Peron ${leg.trackNumber}`), ` arah ${leg.toward}`),
+      h('p', {}, help && h('b', {}, `Peron ${leg.trackNumber} `), `arah ${leg.toward}`),
       between.length > 0
         ? h('details', {}, h('summary', {}, `Lewat ${between.length} stasiun, ${minutes} menit`), h('p', {}, between.join(', ')))
         : h('p', {}, `Langsung, ${minutes} menit`)),

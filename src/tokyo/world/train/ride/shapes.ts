@@ -33,7 +33,7 @@ export function house(): Mesher {
 export const DECK_X = 7.4, DECK_Y = -1.2, GROUND_Y = -7, FAR = 640;
 export function ground(): Mesher {
   const m = raw(), z0 = 32 - FAR, z1 = 32 + FAR;
-  for (const [a, b] of [[-900, -7.4], [7.4, 900]] as const) m.quad([a, GROUND_Y, z1], [b, GROUND_Y, z1], [b, GROUND_Y, z0], [a, GROUND_Y, z0], p(0xffffff, 0));
+  for (const [a, b] of [[-900, -7.4], [7.4, 900]] as const) for (let z = z0; z < z1; z += 16) m.quad([a, GROUND_Y, z + 16], [b, GROUND_Y, z + 16], [b, GROUND_Y, z], [a, GROUND_Y, z], p(0xffffff, 0)); // dipotong-potong karena tanah naik ke stasiun
   m.quad([-DECK_X, DECK_Y, z1], [DECK_X, DECK_Y, z1], [DECK_X, DECK_Y, z0], [-DECK_X, DECK_Y, z0], p(0xffffff, 1));
   for (const s of [-1, 1]) m.box(s > 0 ? DECK_X : -DECK_X - 0.25, s > 0 ? DECK_X + 0.25 : -DECK_X, GROUND_Y, 0.05, z0, z1, p(0xffffff, 2), 'xXY');
   for (const t of [-4.2, 0, 4.2]) for (const s of [-0.55, 0.55]) m.box(t + s - 0.035, t + s + 0.035, DECK_Y, -1.05, z0, z1, p(0xffffff, 3), 'xXY');

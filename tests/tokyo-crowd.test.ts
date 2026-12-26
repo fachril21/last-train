@@ -115,5 +115,5 @@ describe('melodi berangkat', () => {
 
 test('audio diam saja kalau AudioContext tidak ada', () => {
   const a = createAudio();
-  expect(() => { a.unlock(); a.setScene({ place: 'aula', crowd: 1, night: 0, speed: 0 }); a.trainArriving(); a.doorChime(); a.departureMelody('shibuya'); a.footstep(true); a.ticketGate(); a.notify(); a.success(); a.fail(); a.announce('halo'); a.setMuted(true); }).not.toThrow();
+  expect(() => { a.unlock(); a.setScene({ place: 'aula', crowd: 1, night: 0, speed: 0 }); a.trainArriving(); a.doorChime(); a.departureMelody('shibuya'); a.footstep(true); a.ticketGate(); a.notify(); a.success(); a.fail(); a.announce({ kind: 'menutup', track: 1 }); a.setMuted(true); }).not.toThrow();
 });

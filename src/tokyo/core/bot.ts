@@ -25,7 +25,7 @@ function decide(city: City, trip: Trip, j: Journey, legs: readonly Leg[], at: nu
     // E saat pintu terbuka = turun sekarang, jadi minta turun hanya setelah pintu tertutup.
     const goal = call.station === leg?.to, coming = j.time >= call.dep && stopAt(index + 1) === leg?.to;
     const best = style.hurry && leg ? nearestCar(city, leg.to, j.ride.way.service.id)! : j.ride.car, car = Math.sign(best - j.ride.car) as 1 | -1 | 0;
-    return { ...IDLE, ...(car ? { car } : {}), ...((goal || coming) && !j.ride.alight ? { action: 'alight' as const } : {}) };
+    return { ...IDLE, ...(car ? { car } : {}), action: (goal || coming) && !j.ride.alight ? 'alight' : 'skip' };
   }
   const plan = city.plan(j.station);
   if (!leg) return go(j, { x: trip.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: 7.5 }, style);

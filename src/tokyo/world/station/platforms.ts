@@ -57,7 +57,7 @@ function canopy(L: WingLayers, k: Kit, p: Platform): void {
   for (let z = p.area.z0 + 2.5; z < p.area.z1; z += 5) {
     const s = p.wing === 'selatan' ? z - p.area.z0 : p.area.z1 - z;
     if (s > CANOPY_TO) continue;
-    L.roofLit.box(cx - w, cx + w, mid - 0.2, mid + 0.02, z + 2.4, z + 2.56, dim(STEEL, 0.8), 0.7, true);
+    L.roofLit.box(cx - w, cx + w, mid - 0.08, mid + 0.02, z + 2.4, z + 2.56, dim(STEEL, 0.8), 0.7, true);
     for (const x of [cx - 2, cx + 2]) { L.roofLit.box(x - 0.11, x + 0.11, Y + 3.32, Y + 3.42, z - 1.8, z + 1.8, LAMP, 1, true); L.fx.pool(x, z, 2.5, 3.4, Y, [1, 0.86, 0.62], 0.3); }
   }
 }

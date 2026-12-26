@@ -89,7 +89,7 @@ function awning(b: Batch, f: Frame, color: RGB): void {
 }
 
 /** Orang jaga sederhana: badan, kepala, topi. */
-export function staff(b: Batch, f: Frame, u: number, d: number, coat: RGB): void {
+export function staff(b: Batch, f: Frame, u: number, d: number, coat: RGB, y = 0): void {
   const [x, z] = f.at(u, d);
-  b.cyl(x, z, 0.17, 0.05, 0.85, DARK, 7, 0.19); b.cyl(x, z, 0.22, 0.85, 1.42, coat, 8, 0.16); b.cyl(x, z, 0.1, 1.44, 1.72, rgb('#e2b08a'), 8, 0.1); b.cyl(x, z, 0.13, 1.66, 1.78, dim(coat, 0.7), 8, 0.11);
+  b.cyl(x, z, 0.17, y + 0.05, y + 0.85, DARK, 7, 0.19); b.cyl(x, z, 0.22, y + 0.85, y + 1.42, coat, 8, 0.16); b.cyl(x, z, 0.1, y + 1.44, y + 1.72, rgb('#e2b08a'), 8, 0.1); b.cyl(x, z, 0.13, y + 1.66, y + 1.78, dim(coat, 0.7), 8, 0.11);
 }

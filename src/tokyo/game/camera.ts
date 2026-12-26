@@ -23,6 +23,22 @@ export class FollowCamera {
   face(yaw: number): void { this.yaw = yaw; this.pitch = PITCH; this.idle = 9; this.reach = DISTANCE; }
   snap(p: THREE.Vector3): void { this.look.copy(p); }
 
+  private readonly fromAt = new THREE.Vector3();
+  private readonly fromTurn = new THREE.Quaternion();
+  private blend = 1;
+  private blendSeconds = 1;
+  /** Bergeser halus dari posisi kamera sekarang ke posisi berikutnya, misalnya saat melangkah masuk kereta. */
+  glide(seconds: number): void { this.fromAt.copy(this.camera.position); this.fromTurn.copy(this.camera.quaternion); this.blend = 0; this.blendSeconds = seconds; }
+  cut(): void { this.blend = 1; }
+  /** Panggil setelah station() atau train(). */
+  settle(dt: number): void {
+    if (this.blend >= 1) return;
+    this.blend = Math.min(1, this.blend + dt / this.blendSeconds);
+    const k = this.blend * this.blend * (3 - 2 * this.blend), { camera } = this;
+    camera.position.lerpVectors(this.fromAt, camera.position, k);
+    camera.quaternion.slerpQuaternions(this.fromTurn, camera.quaternion, k);
+  }
+
   /** Tombol (kanan, maju) menjadi arah di dunia, relatif ke kamera. */
   toWorld(right: number, forward: number, top: boolean): Point {
     const yaw = top ? Math.PI : this.yaw, length = Math.max(1, Math.hypot(right, forward)), s = Math.sin(yaw), c = Math.cos(yaw);

@@ -6,7 +6,7 @@ import { createSurroundings } from '../world/city/index.ts';
 import { type StationView, createStationView } from '../world/station/index.ts';
 
 type Surroundings = ReturnType<typeof createSurroundings>;
-export interface Place { readonly id: StationId; readonly full: boolean; readonly plan: StationPlan; readonly view: StationView; readonly around: Surroundings; readonly crowd: Crowd | null }
+export interface Place { readonly id: StationId; readonly full: boolean; readonly plan: StationPlan; readonly view: StationView; readonly around: Surroundings; readonly crowd: Crowd }
 
 const MAX_CROWD = 240;
 
@@ -34,19 +34,19 @@ export class PlaceBuilder {
 
   /** true kalau semua bagian sudah jadi. */
   step(): boolean {
-    const plan = this.city.plan(this.id);
-    if (!this.view) this.view = createStationView(this.full ? plan : passingPlan(plan, this.wayId), { time: this.time });
+    const plan = this.city.plan(this.id), shown = this.full ? plan : passingPlan(plan, this.wayId);
+    if (!this.view) this.view = createStationView(shown, { time: this.time });
     else if (!this.around) this.around = createSurroundings(plan, { time: this.time });
-    else if (this.full && !this.crowd) this.crowd = createCrowd(plan, { count: Math.round(crowdAt(plan.station.crowd, this.time) * MAX_CROWD), seed: plan.seed });
-    return this.view !== null && this.around !== null && (!this.full || this.crowd !== null);
+    else if (!this.crowd) this.crowd = createCrowd(shown, { count: Math.round((crowdAt(plan.station.crowd, this.time) * MAX_CROWD * (1 + shown.platforms.length)) / (1 + plan.platforms.length)), seed: plan.seed });
+    return this.crowd !== null;
   }
 
   finish(): Place {
     while (!this.step()) { /* lanjut sampai jadi */ }
-    return { id: this.id, full: this.full, plan: this.city.plan(this.id), view: this.view!, around: this.around!, crowd: this.crowd };
+    return { id: this.id, full: this.full, plan: this.city.plan(this.id), view: this.view!, around: this.around!, crowd: this.crowd! };
   }
 
   dispose(): void { for (const part of [this.view, this.around, this.crowd]) part?.dispose(); }
 }
 
-export const partsOf = (p: Place): { readonly group: THREE.Object3D; dispose(): void }[] => [p.view, p.around, ...(p.crowd ? [p.crowd] : [])];
+export const partsOf = (p: Place): { readonly group: THREE.Object3D; dispose(): void }[] => [p.view, p.around, p.crowd];

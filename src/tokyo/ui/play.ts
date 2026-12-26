@@ -71,17 +71,18 @@ function toolbar(actions: Actions) {
 
 function actionBar(actions: Actions) {
   const label = h('span'), main = h('button', { type: 'button', class: 'kt-go kt-primary', click: () => actions.primary() }, h('kbd', {}, 'E'), label);
-  const wait = h('button', { type: 'button', class: 'kt-plain', click: () => actions.wait() }), rest = h('button', { type: 'button', class: 'kt-plain', click: () => actions.rest() }, 'Waktu normal');
+  const wait = h('button', { type: 'button', class: 'kt-plain', click: () => actions.wait() }), help = h('button', { type: 'button', class: 'kt-plain', click: () => actions.help() }, 'Bantu cari peron'), rest = h('button', { type: 'button', class: 'kt-plain', click: () => actions.rest() }, 'Waktu normal');
   const stamina = h('div', { class: 'kt-stamina', role: 'meter', 'aria-label': 'Tenaga', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i')), tired = h('span'), bonus = h('b'), spirit = h('span', { class: 'kt-spirit' });
   stamina.append(spirit, bonus, tired);
   return {
-    el: h('div', { class: 'kt-actions' }, stamina, rest, wait, main),
+    el: h('div', { class: 'kt-actions' }, stamina, help, rest, wait, main),
     update(v: PlayView): void {
       const cheer = v.spirit > 0 || v.where === 'peron'; // di peron selalu tampil, supaya panel melodi tidak meloncat
       const energy = Math.min(1, Math.max(0, v.stamina));
       show(main, v.primary !== null);
       if (v.primary !== null) setText(label, v.primary);
       show(wait, v.canWait || v.waiting);
+      show(help, v.where !== 'kereta' && !v.help);
       show(rest, v.waiting);
       setText(wait, v.waiting ? 'Percepat' : 'Tunggu');
       show(stamina, !v.riding && (energy < 0.995 || v.exhausted || cheer));
@@ -119,7 +120,7 @@ export function createPlay(actions: Actions): PlayScreen {
   return {
     el, phoneButton: tools.phone, songSlot,
     update(v) {
-      dest.update(v); step.update(v); side.update(v); tools.update(v); bar.update(v); ride.update(v.riding);
+      dest.update(v); step.update(v); side.update(v); tools.update(v); bar.update(v); ride.update(v.riding, v.pace);
       setText(time, clock(v.time));
       setAttr(fast, 'data-on', v.speed > NORMAL_SPEED ? '' : null);
       show(notice, v.notice !== null);

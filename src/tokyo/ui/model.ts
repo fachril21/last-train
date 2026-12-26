@@ -11,7 +11,7 @@ export interface PlayView {
   readonly trip: TripCard; readonly time: number; readonly target: number; // jam tiba menurut HP saat berangkat
   readonly place: string; readonly placeKanji: string; readonly where: 'aula' | 'peron' | 'kereta';
   readonly step: Step; readonly speed: number; // skala waktu; 5 = normal
-  readonly stamina: number; readonly spirit: number; readonly exhausted: boolean;
+  readonly stamina: number; readonly spirit: number; readonly help: boolean; readonly pace: 1 | 5; readonly exhausted: boolean;
   readonly primary: string | null; // label tombol E
   readonly canWait: boolean; readonly waiting: boolean;
   readonly riding: null | { readonly line: string; readonly color: string; readonly letter: string; readonly kind: Kind; readonly toward: string; readonly stops: readonly { readonly name: string; readonly time: number; readonly passed: boolean }[]; readonly next: string; readonly car: number; readonly cars: number; readonly alighting: boolean; readonly nearExitCar: number | null };
@@ -27,7 +27,8 @@ export interface ResultView {
 export interface Actions {
   start(mode: Mode, code?: string): void; // dari judul
   chooseRoute(routeId: string): void; replan(): void; openPhone(open: boolean): void;
-  primary(): void; wait(): void; rest(): void; changeCar(delta: 1 | -1): void; toggleTop(): void; mute(): void;
+  // skip: lompat ke stasiun berikutnya. ridePace: 1 = real time.
+  primary(): void; wait(): void; rest(): void; changeCar(delta: 1 | -1): void; help(): void; ridePace(pace: 1 | 5): void; skip(): void; toggleTop(): void; mute(): void;
   retry(): void; next(): void; title(): void;
 }
 export interface TitleView { readonly stationCount: number; readonly lineCount: number; readonly visited: number; readonly wins: number; readonly trips: number; readonly stamps: number; readonly dailyDone: boolean }
@@ -35,7 +36,7 @@ export interface Ui {
   readonly songSlot: HTMLElement; // tempat minigame menunggu di HUD
   showTitle(v: TitleView): void;
   /** HP: layar pilih rute + peta seluruh jaringan. phoneOpen dipakai juga saat bermain. */
-  showPhone(v: { trip: TripCard; time: number; hereId: StationId; routes: readonly RouteView[]; chosen: string | null; firstTime: boolean } | null): void;
+  showPhone(v: { trip: TripCard; time: number; hereId: StationId; routes: readonly RouteView[]; chosen: string | null; firstTime: boolean; help: boolean } | null): void;
   showPlay(v: PlayView | null): void; // dipanggil ~10x per detik; hanya sentuh DOM yang berubah
   showResult(v: ResultView | null): void;
   toast(text: string): void;

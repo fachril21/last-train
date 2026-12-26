@@ -8,10 +8,11 @@ import { createBoards } from './boards.ts';
 import { buildExits } from './exits.ts';
 import { createGuide } from './guide.ts';
 import { buildHallProps } from './hall-props.ts';
-import { boardX, buildHallSigns } from './hall-signs.ts';
+import { buildHallSigns } from './hall-signs.ts';
 import { buildHall, wallGlow } from './hall.ts';
 import type { HallLayers, Kit, WingLayers } from './kit.ts';
 import { type Family, type Materials, createMaterials } from './materials.ts';
+import { gantrySpots, signList } from './papan.ts';
 import { buildDetail } from './platform-detail.ts';
 import { buildPlatforms } from './platforms.ts';
 import { buildStairs } from './stairs.ts';
@@ -60,7 +61,7 @@ function wingView(info: WingInfo, k: Kit, m: Materials): WingView {
   buildTracks(L, k, info); buildPlatforms(L, k, info);
   for (const p of info.platforms) buildStairs(L, k, p);
   const parts = groupOf(base.build(f.atlas), L.tile.build(f.tile), L.floor.build(f.floor), L.tactile.build(f.tactile), L.fx.build(f.fx)), roofs = groupOf(roof.build(info.isUnder ? m.plafon : f.atlas));
-  if (lit !== base) { parts.add(lit.build(glow)); roofs.add(roofLit.build(m.plafon)); }
+  if (lit !== base) { parts.add(lit.build(glow)); roofs.add(roofLit.build(glow)); } // atap peron setinggi kamera: baloknya harus larut saat dekat
   const details = info.platforms.map((p) => {
     const solid = make(), bright = info.isUnder ? solid : make(), signs = make(), fx = new Fx();
     buildDetail({ solid, lit: bright, signs }, fx, k, p);
@@ -74,7 +75,7 @@ function wingView(info: WingInfo, k: Kit, m: Materials): WingView {
 function makeKit(plan: StationPlan): Kit {
   const theme = themeOf(plan.seed), order = new AtlasOrder();
   orderSigns(order, plan, theme); orderShops(order);
-  return { plan, theme, atlas: order.pack(), accent: rgb(theme.accent), deep: rgb(theme.accentDeep), wood: rgb(theme.wood) };
+  return { plan, signs: signList(plan), theme, atlas: order.pack(), accent: rgb(theme.accent), deep: rgb(theme.accentDeep), wood: rgb(theme.wood) };
 }
 
 function distanceTo(p: Platform, c: THREE.Vector3): number {
@@ -87,8 +88,8 @@ export function createStationView(plan: StationPlan, o: { time: number }): Stati
   const k = makeKit(plan), infos = (['selatan', 'utara'] as const).flatMap((s) => wingInfo(plan, s) ?? []);
   const origin = (isUnder: boolean) => { const w = infos.find((i) => i.isUnder === isUnder); return { x: w?.left ?? 0, z: w?.platforms[0]?.area.z0 ?? 0 }; };
   const materials = createMaterials({ atlas: k.atlas, theme: k.theme, seed: plan.seed, hall: plan.hall, stripLuar: origin(false), stripBawah: origin(true), wall: wallGlow(plan) });
-  const hall = hallView(k, materials), wings = infos.map((i) => wingView(i, k, materials)), boards = createBoards(plan, boardX(k)), guide = createGuide(plan);
-  const group = groupOf(hall.inner, hall.ceiling, hall.facade, hall.deck, boards.hall, boards.platforms, guide.group, ...wings.flatMap((w) => [w.base, w.roof, w.top, ...w.details.map((d) => d.group)]));
+  const hall = hallView(k, materials), wings = infos.map((i) => wingView(i, k, materials)), boards = createBoards(plan, gantrySpots(plan)), guide = createGuide(plan);
+  const group = groupOf(hall.inner, hall.ceiling, hall.facade, hall.deck, boards.hall, boards.platforms.selatan, boards.platforms.utara, guide.group, ...wings.flatMap((w) => [w.base, w.roof, w.top, ...w.details.map((d) => d.group)]));
   let isTop = false;
   const cull = (c: THREE.Vector3): void => {
     const onPlatform = !isTop && c.y < -0.9, inHall = c.z > -INSIDE && c.z < HALL_DEPTH + INSIDE && c.y > -0.5;
@@ -99,7 +100,7 @@ export function createStationView(plan: StationPlan, o: { time: number }): Stati
       w.base.visible = isMine; w.roof.visible = isMine && !isTop; w.top.visible = !isTop && (inHall || c.y > 9);
       for (const d of w.details) d.group.visible = isTop || (isMine && onPlatform && distanceTo(d.p, c) < (w.info.isUnder ? 6 : 14));
     }
-    boards.platforms.visible = !isTop && (onPlatform || c.y < 2.5);
+    for (const side of ['selatan', 'utara'] as const) boards.platforms[side].visible = !isTop && (onPlatform ? (side === 'selatan') === c.z > HALL_DEPTH / 2 : c.y < 2.5);
   };
   const view: StationView = {
     group,

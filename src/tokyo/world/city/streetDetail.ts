@@ -1,6 +1,6 @@
-import { EDGE, GROUND_Y, REACH, STREET, type Frame } from './streetFrame.ts';
+import { EDGE, GROUND_Y, REACH, RIM, STREET, type Frame } from './streetFrame.ts';
 
-const Y = GROUND_Y, FAR = 620, OVERPASS_Y = 7.2;
+const Y = GROUND_Y, FAR = 620, OVERPASS_AT = RIM - 5, OVERPASS_Y = 7.2;
 const TONE = { asphalt: 0x474b55, walk: 0x9a968e, gravel: 0x6f6a62, bed: 0x8d8278, trough: 0xa7a49c, block: 0x7b776f, line: 0xe9e6dc, ballast: 0x7a6f66, sleeper: 0x4f463f, rail: 0xb8c0c8, steel: 0x6d7682, kerb: 0xb8b4aa } as const;
 
 export function layStreets(f: Frame): void {
@@ -18,15 +18,16 @@ export function layStreets(f: Frame): void {
 }
 
 /** Tanah di sekeliling batas stasiun; bagian dalam milik modul stasiun. */
-function layGround({ kit, west, east, z0, z1 }: Frame): void {
+function layGround({ kit, farKit, west, east, z0, z1 }: Frame): void {
   const y = Y - 0.03, inner = EDGE;
   kit.flat(west, z0 - 0.01, west + inner, z1, y, TONE.gravel); kit.flat(east - inner, z0 - 0.01, east, z1, y, TONE.gravel); // lantai celah, rata tanah
-  kit.flat(west - FAR, z0 - FAR, west, z1 + FAR, y, TONE.block); kit.flat(east, z0 - FAR, east + FAR, z1 + FAR, y, TONE.block);
-  kit.flat(west, z0 - FAR, east, z0, y, TONE.block); kit.flat(west, z1, east, z1 + FAR, y, TONE.block);
+  kit.flat(west - FAR, z0 - RIM, west, z1 + RIM, y, TONE.block); kit.flat(east, z0 - RIM, east + FAR, z1 + RIM, y, TONE.block);
+  kit.flat(west, z0 - RIM, east, z0, y, TONE.block); kit.flat(west, z1, east, z1 + RIM, y, TONE.block);
+  farKit.flat(west - FAR, z0 - FAR, east + FAR, z0 - RIM, y, TONE.block); farKit.flat(west - FAR, z1 + RIM, east + FAR, z1 + FAR, y, TONE.block);
 }
 
 function layRoad(f: Frame, side: 1 | -1): void {
-  const { kit, crossings, at } = f, a = f.z0 - REACH - 60, b = f.z1 + REACH + 60;
+  const { kit, crossings, at } = f, a = f.z0 - RIM, b = f.z1 + RIM;
   const strip = (u0: number, u1: number, za: number, zb: number, y: number, hex: number, glow = 0) => { const p = at(side, u0), q = at(side, u1); kit.flat(Math.min(p, q), za, Math.max(p, q), zb, Y + y, hex, glow); };
   strip(STREET.road0, STREET.road1, a, b, 0.03, TONE.asphalt);
   strip(0, STREET.road0, a, b, 0.12, TONE.walk); strip(STREET.road0 - 0.2, STREET.road0, a, b, 0.15, TONE.kerb);
@@ -79,16 +80,17 @@ export function wire(out: number[], ax: number, ay: number, az: number, bx: numb
 
 /** Rel jalur permukaan berlanjut keluar dari batas stasiun sampai jembatan jalan. */
 function layRails(f: Frame, end: 1 | -1): void {
-  const { kit, rail, wires } = f, za = end > 0 ? f.z1 : f.z0, zb = za + end * (REACH + 14), lo = Math.min(za, zb), hi = Math.max(za, zb);
+  const { kit, rail, wires } = f, za = end > 0 ? f.z1 : f.z0, zb = za + end * RIM, lo = Math.min(za, zb), hi = Math.max(za, zb);
   if (!rail.tracks.length) { kit.flat(rail.x0, lo, rail.x1, hi, Y + 0.01, 0x8b8577); return; }
   const x0 = Math.min(...rail.tracks) - 2.6, x1 = Math.max(...rail.tracks) + 2.6;
   kit.flat(x0, lo, x1, hi, Y, TONE.ballast);
   for (let i = 0; i < 46; i++) { const z = za + end * (1 + f.rng() * REACH), wx = x0 + f.rng() * (x1 - x0); if (rail.tracks.every((t) => Math.abs(t - wx) > 2)) kit.blob(wx, Y, z, 0.35 + f.rng() * 0.3, 0.3, i % 2 ? 0x6f8a4a : 0x587a44); }
+  if (rail.laid.includes(end)) return;
   for (const x of rail.tracks) {
     kit.flat(x - 1.7, lo, x + 1.7, hi, Y + 0.012, TONE.bed); kit.box(x + 2.2, Y, (lo + hi) / 2, 0.34, 0.16, hi - lo, TONE.trough);
-    for (let d = 0.4; d < 62; d += 0.75) { const z = za + end * d; kit.flat(x - 1.15, z - 0.13, x + 1.15, z + 0.13, Y + 0.03, TONE.sleeper); }
-    for (const s of [-0.62, 0.62]) kit.box(x + s, Y + 0.03, (lo + hi) / 2, 0.08, 0.14, hi - lo, TONE.rail);
-    wires.push(x, Y + 5.3, lo, x, Y + 5.3, hi);
+    for (let d = 0.4; d < RIM; d += 0.75) { const z = za + end * d; kit.flat(x - 1.15, z - 0.13, x + 1.15, z + 0.13, Y + 0.03, TONE.sleeper); }
+    for (const s of [-0.55, 0.55]) kit.box(x + s, Y + 0.03, (lo + hi) / 2, 0.08, 0.14, hi - lo, TONE.rail);
+    wires.push(x, Y + 5.27, lo, x, Y + 5.27, hi);
   }
   for (let d = 12; d < REACH; d += 34) {
     const z = za + end * d;
@@ -101,7 +103,7 @@ function layRails(f: Frame, end: 1 | -1): void {
 
 /** Jembatan jalan yang menutup ujung rel, lengkap dengan lampu jalan. */
 function layOverpass(f: Frame, end: 1 | -1): void {
-  const { kit } = f, z = (end > 0 ? f.z1 : f.z0) + end * (REACH + 8), w = f.east - f.west + 70, x = (f.east + f.west) / 2, deck = Y + OVERPASS_Y;
+  const { kit } = f, z = (end > 0 ? f.z1 : f.z0) + end * OVERPASS_AT, w = f.east - f.west + 70, x = (f.east + f.west) / 2, deck = Y + OVERPASS_Y;
   kit.box(x, deck, z, w, 1.1, 9, 0x99a0a6); kit.box(x, deck + 1.1, z - end * 4.3, w, 1, 0.3, 0x7fa08f); kit.box(x, deck + 0.25, z - end * 4.55, w, 0.24, 0.1, 0xffd79a, { glow: 1.1 });
   for (const px of [f.rail.x0 - 1, f.rail.x1 + 1, f.west - 24, f.east + 24]) kit.box(px, Y, z, 1.6, OVERPASS_Y, 5, 0x8a9096);
   for (let i = 0; i <= 6; i++) { const lx = x - w / 2 + (w * i) / 6; kit.box(lx, deck + 1.1, z, 0.14, 5, 0.14, TONE.steel); f.lights.push({ x: lx, y: deck + 6.2, z, size: 3, color: 0xffb25e }); }

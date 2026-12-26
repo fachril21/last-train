@@ -62,7 +62,7 @@ export function createTitle(actions: Actions): TitleScreen {
     h('header', { class: 'kt-name' }, h('span', { lang: 'ja', 'aria-hidden': 'true' }, '終電'),
       h('h1', {}, 'Kereta ', h('br'), 'Terakhir'), h('p', {}, 'HP lu bilang sampai jam sekian. ', h('b', {}, 'Buktikan lu bisa lebih cepat.'))),
     h('div', { class: 'kt-counts' }, facts, progress),
-    h('div', { class: 'kt-board' }, modes, code.form));
+    h('div', { class: 'kt-board' }, modes, code.form, h('p', { class: 'kt-credit' }, 'Suara: Kokoro-82M oleh hexgrad (Apache 2.0). Suara jf_tebukuro memakai data ', h('a', { href: 'https://github.com/koniwa/koniwa/blob/master/source/tnc/tnc__tebukurowokaini.txt', target: '_blank', rel: 'noopener' }, 'Koniwa'), ' (CC BY).')));
   return {
     el,
     update(v) {

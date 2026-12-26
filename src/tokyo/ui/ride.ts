@@ -3,7 +3,7 @@ import { clock, h, icon, keyed, setAttr, setText, setVar, show } from './dom.ts'
 import { inkOn, kindLabel } from './parts.ts';
 
 export type Riding = NonNullable<PlayView['riding']>;
-export interface RidePanel { readonly el: HTMLElement; update(r: Riding | null): void }
+export interface RidePanel { readonly el: HTMLElement; update(r: Riding | null, pace: 1 | 5): void }
 
 const stopsThatFit = () => (innerWidth < 900 ? 4 : 6);
 
@@ -24,15 +24,18 @@ export function createRide(actions: Actions): RidePanel {
   const stops = h('ol', { class: 'kt-stops', 'aria-label': 'Pemberhentian' }), cars = h('div', { class: 'kt-cars', 'aria-hidden': 'true' }), carText = h('p');
   const step = (delta: 1 | -1, name: string) => h('button', { type: 'button', class: 'kt-tool', 'aria-label': name, title: name, click: () => actions.changeCar(delta) }, icon(delta < 0 ? 'kiri' : 'kanan'));
   const back = step(-1, 'Pindah ke gerbong sebelumnya'), forth = step(1, 'Pindah ke gerbong berikutnya');
+  const paces = ([1, 5] as const).map((pace) => h('button', { type: 'button', class: 'kt-pace', click: () => actions.ridePace(pace) }, `${pace}x`));
+  const speed = h('div', { class: 'kt-speed', role: 'group', 'aria-label': 'Kecepatan waktu' }, ...paces, h('button', { type: 'button', class: 'kt-pace', click: () => actions.skip() }, 'Lompat ke stasiun berikutnya', h('kbd', {}, 'N')));
   const el = h('section', { class: 'kt-ride', hidden: true, 'aria-label': 'Di kereta' },
     h('header', {}, letter, line, kind, toward), next, stops,
-    h('div', { class: 'kt-car' }, back, h('div', {}, cars, carText), forth));
+    h('div', { class: 'kt-car' }, back, h('div', {}, cars, carText), forth), speed);
   const putStops = keyed(stops), putCars = keyed(cars);
   return {
     el,
-    update(r) {
+    update(r, pace) {
       show(el, r !== null);
       if (!r) return;
+      paces.forEach((b, i) => setAttr(b, 'aria-pressed', String(i === (pace === 1 ? 0 : 1))));
       setVar(el, '--line', r.color);
       setVar(el, '--on-line', inkOn(r.color));
       setText(letter, r.letter); setText(line, r.line); setText(kind, kindLabel(r.kind)); setText(toward, `arah ${r.toward}`);

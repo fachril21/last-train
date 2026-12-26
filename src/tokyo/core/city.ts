@@ -5,7 +5,7 @@ import { servicesOf } from './services.ts';
 
 export const DWELL = 40; // detik game pintu terbuka
 export const FIRST_TRAIN = 5 * 3600, LAST_TRAIN = 24 * 3600 + 15 * 60; // jam berangkat dari stasiun pertama
-const DETOUR = 1.15; // rel tidak lurus
+export const DETOUR = 1.15; // rel tidak lurus
 const KMH = { lokal: 52, cepat: 78, bawah: 48 } as const;
 const HOP_OVERHEAD = 28; // detik untuk melaju dan mengerem
 

@@ -7,7 +7,7 @@ import { createResult } from './result.ts';
 import { createTitle } from './title.ts';
 import './ui.css';
 
-const TOAST_MS = 2800;
+const TOAST_MS = 2800, READ_MS = 65; // per huruf, supaya terjemahan pengumuman sempat dibaca
 
 /** Lapisan UI di atas kanvas 3D. Hanya layar teratas yang menerima fokus dan klik. */
 export const createUi: CreateUi = (root, data, actions) => {
@@ -17,7 +17,7 @@ export const createUi: CreateUi = (root, data, actions) => {
     setText(toastBox, text);
     delete toastBox.dataset.off;
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => { toastBox.dataset.off = ''; }, TOAST_MS);
+    toastTimer = window.setTimeout(() => { toastBox.dataset.off = ''; }, Math.max(TOAST_MS, text.length * READ_MS));
   };
   const title = createTitle(actions), phone = createPhone(data, actions), play = createPlay(actions), result = createResult(actions, patternLookup(data.lines), toast);
   const screens = [title, play, phone, result], ui = h('div', { class: 'kt-ui' }, ...screens.map((x) => x.el), toastBox);

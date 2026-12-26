@@ -68,7 +68,7 @@ const run = (s: Session, seconds: number, stop: () => boolean = () => false) => 
 describe('menunggu', () => {
   test('berdiri diam di rel yang benar otomatis mempercepat waktu, dan lamanya wajar', () => {
     const s = onPlatform();
-    run(s, 0.8);
+    run(s, 1.8);
     expect(s.journey.waiting).toBe(false);
     run(s, 0.5);
     expect(s.journey.waiting).toBe(true);
@@ -84,42 +84,42 @@ describe('menunggu', () => {
   });
   test('minta sekali lagi saat menunggu = percepat; berjalan membatalkan', () => {
     const s = onPlatform();
-    run(s, 1.3);
-    const slow = timeScale(s.trip, s.journey);
+    run(s, 2.3);
+    const slow = timeScale(s.journey);
     s.advance({ ...IDLE, action: 'wait' }, 1 / 60);
-    expect(timeScale(s.trip, s.journey)).toBe(SCALE.skip);
+    expect(timeScale(s.journey)).toBe(SCALE.skip);
     expect(SCALE.skip).toBeGreaterThan(slow);
     s.advance({ move: { x: 0, z: 1 }, run: false }, 1 / 60);
     expect(s.journey.waiting).toBe(false);
   });
   test('membaca HP tidak pernah mempercepat waktu, dan menghentikan percepatan yang sudah jalan', () => {
     const s = onPlatform();
-    for (let i = 0; i < 180; i++) s.advance(IDLE, 1 / 60, true);
+    for (let i = 0; i < 240; i++) s.advance(IDLE, 1 / 60, true);
     expect(s.journey.waiting).toBe(false);
-    run(s, 1.3);
+    run(s, 2.3);
     expect(s.journey.waiting).toBe(true);
     s.advance(IDLE, 1 / 60, true);
-    expect(timeScale(s.trip, s.journey)).toBe(SCALE.normal);
+    expect(timeScale(s.journey)).toBe(SCALE.normal);
   });
   test('"waktu normal" bertahan sampai pemain berjalan lagi', () => {
     const s = onPlatform();
-    run(s, 1.3);
+    run(s, 2.3);
     s.advance({ ...IDLE, action: 'rest' }, 1 / 60);
     run(s, 4);
     expect(s.journey.waiting).toBe(false);
     s.advance({ move: { x: 0, z: 1 }, run: false }, 1 / 60);
-    run(s, 1.3);
+    run(s, 2.3);
     expect(s.journey.waiting).toBe(true);
   });
   test('kereta di rel ini sudah habis: waktu tidak ikut ngebut', () => {
     const s = onPlatform();
     s.journey = { ...s.journey, time: 25.5 * 3600, checked: 26 * 3600 };
-    run(s, 2);
+    run(s, 3);
     expect(s.journey.waiting).toBe(false);
   });
   test('percepatan maksimal selalu berhenti sebelum kereta masuk', () => {
     const s = onPlatform();
-    run(s, 1.3);
+    run(s, 2.3);
     s.advance({ ...IDLE, action: 'wait' }, 1 / 60);
     run(s, 30, () => !s.journey.waiting);
     expect(s.canBoard()).toBe(false);
@@ -144,7 +144,7 @@ describe('minigame di dalam sesi', () => {
     const s = onPlatform(), p = new SongPlayer(view, audio as never), id = s.journey.station;
     p.update(s, 0.1, false);
     expect(p.active).toBe(false);
-    run(s, 1.3);
+    run(s, 2.3);
     p.update(s, 0, false);
     expect(view.show).toHaveBeenCalledOnce();
     const song = createSong(id);
@@ -166,7 +166,7 @@ describe('minigame di dalam sesi', () => {
   test('melodi berhenti begitu pintu kereta terbuka, walau pemain tidak persis di depan pintu', () => {
     const s = onPlatform(), p = new SongPlayer(view, audio as never);
     s.journey = { ...s.journey, pos: { x: s.journey.pos.x, z: s.journey.pos.z + 2 } };
-    run(s, 1.3);
+    run(s, 2.3);
     p.update(s, 0.1, false);
     expect(p.active).toBe(true);
     run(s, 40, () => s.doorsOpen());

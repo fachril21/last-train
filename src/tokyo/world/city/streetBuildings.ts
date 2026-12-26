@@ -1,4 +1,4 @@
-import { GROUND_Y, REACH, STREET, type Frame } from './streetFrame.ts';
+import { GROUND_Y, REACH, RIM, STREET, type Frame } from './streetFrame.ts';
 import { SIGN_COUNT } from './signArt.ts';
 
 const WALLS = [0xd8cbb8, 0xb9afa4, 0x9c8f86, 0xc4a58a, 0xe2ddd2, 0xa8b2ba, 0x8c6f60, 0xb5bfae, 0x7f8792, 0xd0b7a4] as const, GLASS = [0x7c97ae, 0x5d7488, 0x93a6b2] as const;
@@ -26,10 +26,10 @@ export function layBuildings(f: Frame): void {
 }
 
 function layRow(f: Frame, side: 1 | -1, u: number, depth: number, floors: (r: number) => number, shops: boolean): void {
-  const stop = f.z1 + REACH + 60;
-  for (let z = f.z0 - REACH - 60; z < stop;) {
-    const width = 7.5 + f.rng() * 9, mid = z + width / 2, cut = f.crossings.find((c) => Math.abs(c - mid) < width / 2 + CROSS_HALF);
-    if (cut !== undefined) { z = cut + CROSS_HALF; if (z > mid - width / 2) { z += 0.01; if (Math.abs(cut - (z + width / 2)) < width / 2 + CROSS_HALF) z = cut + CROSS_HALF + 0.05; } layLotIfFree(f, side, u, depth, z, width, floors, shops); z += width + 0.7; continue; }
+  const stop = f.z1 + RIM - 7.5;
+  for (let z = f.z0 - RIM; z < stop;) {
+    const width = Math.min(7.5 + f.rng() * 9, f.z1 + RIM - z), mid = z + width / 2, cut = f.crossings.find((c) => Math.abs(c - mid) < width / 2 + CROSS_HALF);
+    if (cut !== undefined) { z = cut + CROSS_HALF; if (z > mid - width / 2) { z += 0.01; if (Math.abs(cut - (z + width / 2)) < width / 2 + CROSS_HALF) z = cut + CROSS_HALF + 0.05; } if (z + width < f.z1 + RIM) layLotIfFree(f, side, u, depth, z, width, floors, shops); z += width + 0.7; continue; }
     layLotIfFree(f, side, u, depth, z, width, floors, shops);
     z += width + 0.5 + f.rng() * 0.9;
   }
@@ -55,9 +55,9 @@ function layBank(f: Frame, side: 1 | -1): void {
 /** Penutup pandangan di belakang jembatan jalan, ruang bagi bangunan khas dijaga rendah. */
 function layEnd(f: Frame, end: 1 | -1): void {
   const low = f.landmark?.model.street === 'jauh' && f.landmark.end === end, base = (end > 0 ? f.z1 : f.z0) + end * (REACH + 24);
-  for (const row of low ? [0] : [0, 1, 2]) for (let x = f.west - 4; x < f.east + 4;) {
+  for (const row of low ? [0] : [0, 1, 2]) for (let x = f.west - 70; x < f.east + 70;) {
     const width = 9 + f.rng() * 9, r = f.rng();
-    f.blocks.push({ x: x + width / 2, y: GROUND_Y, z: base + end * row * 20, w: width, h: low ? 9 + r * 8 : 14 + row * 12 + r * (16 + f.crowd * 50), d: 15, ry: 0, color: pick(WALLS, f.rng()), seed: f.rng() });
+    f.farBlocks.push({ x: x + width / 2, y: GROUND_Y, z: base + end * row * 20, w: width, h: low ? 9 + r * 8 : 14 + row * 12 + r * (16 + f.crowd * 50), d: 15, ry: 0, color: pick(WALLS, f.rng()), seed: f.rng() });
     x += width + 1;
   }
 }
@@ -68,7 +68,7 @@ function laySkyline(f: Frame): void {
     const a = (i / 330) * Math.PI * 2, k = 1 + (i % 4) * 0.28 + f.rng() * 0.18, sx = Math.sin(a), sz = Math.cos(a), q = 1 / Math.max(Math.abs(sx) / hx, Math.abs(sz) / hz);
     const x = cx + sx * q * k, z = cz + sz * q * k, r = f.rng(), w = 14 + f.rng() * 20;
     if (far && Math.abs(x - far.x) < 45 && Math.sign(z - cz) === far.end) continue;
-    f.blocks.push({ x, y: GROUND_Y, z, w, h: 20 + (i % 4) * 9 + r * r * r * (50 + f.crowd * 110), d: w * (0.7 + f.rng() * 0.5), ry: a, color: r > 0.6 ? pick(GLASS, f.rng()) : pick(WALLS, f.rng()), seed: f.rng() });
+    (Math.abs(z - cz) + w < (f.z1 - f.z0) / 2 + RIM ? f.blocks : f.farBlocks).push({ x, y: GROUND_Y, z, w, h: 20 + (i % 4) * 9 + r * r * r * (50 + f.crowd * 110), d: w * (0.7 + f.rng() * 0.5), ry: a, color: r > 0.6 ? pick(GLASS, f.rng()) : pick(WALLS, f.rng()), seed: f.rng() });
   }
 }
 

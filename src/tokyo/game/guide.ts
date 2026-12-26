@@ -49,32 +49,33 @@ function passes(l: Leg, station: StationId): boolean {
   return false;
 }
 
-export interface Guide { readonly step: Step; readonly trackId: string | null; readonly exit: ExitSide | null; readonly alightAt: StationId | null }
+export interface Guide { readonly step: Step; readonly trackId: string | null; readonly exit: ExitSide | null; readonly alightAt: StationId | null; readonly help: boolean }
 const plain = (text: string, detail: string): Step => ({ text, detail, color: null, letter: null });
 
 export function trackOf(city: City, station: StationId, wayId: string): Track | null {
   return city.plan(station).platforms.flatMap((p) => p.tracks).find((t) => t.id === wayId) ?? null;
 }
 
-export function guideOf(city: City, trip: Trip, j: Journey, legs: readonly Leg[]): Guide {
+/** help: sebutkan nomor peron. Tanpa itu pemain mencarinya sendiri di papan; trackId dan exit tetap diisi untuk aturan game. */
+export function guideOf(city: City, trip: Trip, j: Journey, legs: readonly Leg[], help: boolean): Guide {
   const name = (id: StationId) => city.stations.get(id)!.name, leg = currentLeg(j, legs);
   if (j.ride) {
     const { line } = j.ride.way.service;
     const missed = legs.some((l) => l.way.id === j.ride!.way.id);
-    if (!leg) return { step: { ...plain(missed ? 'Kelewatan!' : 'Kereta ini nggak ada di rencana', 'Buka HP, atau turun di stasiun berikutnya'), color: line.color, letter: line.letter }, trackId: null, exit: null, alightAt: null };
+    if (!leg) return { step: { ...plain(missed ? 'Kelewatan!' : 'Kereta ini nggak ada di rencana', 'Buka HP, atau turun di stasiun berikutnya'), color: line.color, letter: line.letter }, trackId: null, exit: null, alightAt: null, help };
     const left = stopsLeft(j, leg.to)!;
-    return { step: { text: `Turun di ${name(leg.to)}`, detail: left > 1 ? `${left} stasiun lagi` : left === 1 ? 'Stasiun berikutnya' : 'Sekarang', color: line.color, letter: line.letter }, trackId: null, exit: null, alightAt: leg.to };
+    return { step: { text: `Turun di ${name(leg.to)}`, detail: left > 1 ? `${left} stasiun lagi` : left === 1 ? 'Stasiun berikutnya' : 'Sekarang', color: line.color, letter: line.letter }, trackId: null, exit: null, alightAt: leg.to, help };
   }
-  if (j.station === trip.to) return { step: plain(`Keluar lewat Pintu ${trip.exit === 'barat' ? 'Barat 西口' : 'Timur 東口'}`, `${name(trip.to)}, tinggal lewat gerbang`), trackId: null, exit: trip.exit, alightAt: null };
+  if (j.station === trip.to) return { step: plain(`Keluar lewat Pintu ${trip.exit === 'barat' ? 'Barat 西口' : 'Timur 東口'}`, `${name(trip.to)}, tinggal lewat gerbang`), trackId: null, exit: trip.exit, alightAt: null, help };
   const track = leg && trackOf(city, j.station, leg.way.id);
-  if (!leg || !track) return { step: plain('Rencananya meleset', 'Buka HP buat cari rute dari sini'), trackId: null, exit: null, alightAt: null };
+  if (!leg || !track) return { step: plain('Rencananya meleset', 'Buka HP buat cari rute dari sini'), trackId: null, exit: null, alightAt: null, help };
   const stop = city.stopsAt.get(j.station)!.find((s) => s.way.id === track.id)!, open = trainAt(city, j.station, track, j.time, trip.delay);
   const next = open && j.time < open.dep ? open : nextDeparture(stop, j.time, announcedDelay(trip, j.time)), { line, kind } = track.service;
   const here = platformAt(city.plan(j.station), j.pos)?.service.id === track.service.id;
   const when = next ? (j.time >= next.arr ? 'pintu terbuka sekarang!' : `berangkat ${formatClock(next.dep)}`) : 'sudah habis malam ini';
   return {
-    step: { text: `${here ? 'Naik' : 'Ke'} peron ${track.number}${here ? '' : `, ${line.name}`}`, detail: `${kind === 'cepat' ? 'Cepat' : 'Lokal'} ke ${track.toward}, ${when}`, color: line.color, letter: line.letter },
-    trackId: track.id, exit: null, alightAt: null,
+    step: { text: help ? `${here ? 'Naik' : 'Ke'} peron ${track.number}${here ? '' : `, ${line.name}`}` : `Naik ${line.name}`, detail: `${kind === 'cepat' ? 'Cepat' : 'Lokal'} ke ${track.toward}, ${when}`, color: line.color, letter: line.letter },
+    trackId: track.id, exit: null, alightAt: null, help,
   };
 }
 

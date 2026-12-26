@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32, type Rng } from '../../core/rng.ts';
+import { addNearFade } from '../station/materials.ts';
 import { CARS, CAR_LENGTH, DOOR_OFFSETS } from '../../types.ts';
 import { Mesher, type Paint, type V3 } from './builder.ts';
 import { CAR_SPHERE, shared } from './geometry.ts';
@@ -85,6 +86,7 @@ function crowdMaterial(): THREE.MeshBasicMaterial {
       .replace('#include <color_vertex>', PICK)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         if ((bagian == 5 && fract(acak.r * 31.0) < 0.5) || (bagian == 7 && fract(acak.g * 29.0) < 0.6)) transformed = vec3(0.0, 0.9, 0.0);`);
+    addNearFade(shader, 1.1, 1.9); // penumpang tepat di depan kamera tidak menutupi jendela
   };
   return material;
 }

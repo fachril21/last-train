@@ -1,9 +1,9 @@
 import type { StationId } from '../types.ts';
 
-export interface Progress { readonly visited: readonly StationId[]; readonly learned: readonly string[]; readonly stamps: readonly StationId[]; readonly trips: number; readonly wins: number; readonly daily: string }
+export interface Progress { readonly visited: readonly StationId[]; readonly learned: readonly string[]; readonly stamps: readonly StationId[]; readonly trips: number; readonly wins: number; readonly daily: string; readonly pace: 1 | 5 }
 export type GhostSample = readonly [time: number, station: StationId, x: number, z: number];
 const PROGRESS = 'kereta-terakhir/tokyo-1', GHOST = 'kereta-terakhir/bayangan-1';
-const EMPTY: Progress = { visited: [], learned: [], stamps: [], trips: 0, wins: 0, daily: '' };
+const EMPTY: Progress = { visited: [], learned: [], stamps: [], trips: 0, wins: 0, daily: '', pace: 1 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -21,7 +21,7 @@ let progress: Progress | null = null; // tetap ada di memori kalau penyimpanan d
 export function readProgress(): Progress {
   if (progress) return progress;
   const raw = load(PROGRESS);
-  progress = isRecord(raw) ? { visited: strings(raw.visited), learned: strings(raw.learned), stamps: strings(raw.stamps), trips: count(raw.trips), wins: count(raw.wins), daily: typeof raw.daily === 'string' ? raw.daily : '' } : EMPTY;
+  progress = isRecord(raw) ? { visited: strings(raw.visited), learned: strings(raw.learned), stamps: strings(raw.stamps), trips: count(raw.trips), wins: count(raw.wins), daily: typeof raw.daily === 'string' ? raw.daily : '', pace: raw.pace === 5 ? 5 : 1 } : EMPTY;
   return progress;
 }
 

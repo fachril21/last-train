@@ -1,10 +1,11 @@
 import type { StationPlan } from '../../types.ts';
 import type { Atlas } from './atlas.ts';
 import { type Batch, Frame, type Fx, type RGB, type UV, WHITE, dim, rgb } from './batch.ts';
+import { type Face, type Row, type Sign, aspectOf, groupKeys, widthOf } from './papan.ts';
 import type { Theme } from './theme.ts';
 
 /** Bahan bersama untuk semua perakit bagian stasiun. */
-export interface Kit { readonly plan: StationPlan; readonly theme: Theme; readonly atlas: Atlas; readonly accent: RGB; readonly deep: RGB; readonly wood: RGB }
+export interface Kit { readonly plan: StationPlan; readonly signs: readonly Sign[]; readonly theme: Theme; readonly atlas: Atlas; readonly accent: RGB; readonly deep: RGB; readonly wood: RGB }
 export interface HallLayers { readonly main: Batch; readonly signs: Batch; readonly ceiling: Batch; readonly tile: Batch; readonly floor: Batch; readonly tactile: Batch; readonly glass: Batch; readonly fx: Fx; readonly facade: Batch; readonly facadeLit: Batch; readonly deck: Batch; readonly deckLit: Batch; readonly deckFx: Fx }
 export interface WingLayers { readonly base: Batch; readonly lit: Batch; readonly tile: Batch; readonly floor: Batch; readonly tactile: Batch; readonly roof: Batch; readonly roofLit: Batch; readonly top: Batch; readonly fx: Fx }
 export interface DetailLayers { readonly solid: Batch; readonly signs: Batch; readonly lit: Batch }
@@ -26,25 +27,20 @@ export function tactile(b: Batch, axis: 'x' | 'z', from: number, to: number, cen
   else b.quad([from, Y, center - half, from, Y, center + half, to, Y, center + half, to, Y, center - half], c, c, [u0, 0, u1, v]);
 }
 
-export type Normal = readonly [number, number];
-const ASPECT = (key: string): number => (key.startsWith('panah') ? 1 : 4);
-export const signWidth = (keys: readonly string[], h: number): number => keys.reduce((w, k) => w + ASPECT(k) * h, 0);
-
-/** Satu muka papan gantung, dirakit dari potongan atlas. */
-export function signFace(b: Batch, atlas: Atlas, cx: number, cz: number, n: Normal, y0: number, h: number, keys: readonly string[]): void {
-  const w = signWidth(keys, h), rx = n[1], rz = -n[0];
-  const f = new Frame(cx - rx * w / 2 + n[0] * 0.07, cz - rz * w / 2 + n[1] * 0.07, rx, rz);
-  let u = 0;
-  for (const key of keys) { const kw = ASPECT(key) * h; f.panel(b, u, u + kw, y0, y0 + h, 0, atlas.uv(key), [1.06, 1.06, 1.06]); u += kw; }
+/** Gambar satu papan gantung: kotak, dua batang ke plafon, dan tiap muka dirakit dari potongan atlas. */
+export function drawSign(b: Batch, atlas: Atlas, s: Sign): void {
+  const { x, z, h, w } = s, n = s.faces[0]!.n, high = h * Math.max(...s.faces.map((f) => f.rows.length)), top = s.y + high;
+  const body = new Frame(x - n[1] * w / 2 + n[0] * 0.05, z + n[0] * w / 2 + n[1] * 0.05, n[1], -n[0]);
+  body.box(b, -0.05, w + 0.05, s.y - 0.05, top + 0.05, 0, 0.1, rgb('#1b2338'), 0.8, true);
+  if (s.top > top + 0.06) for (const u of [w * 0.15, w * 0.85]) body.box(b, u - 0.025, u + 0.025, top, s.top, 0.03, 0.08, STEEL, 0.8);
+  for (const face of s.faces) face.rows.forEach((row, i) => drawRow(b, atlas, s, face, row, top - (i + 1) * h));
 }
-/** Kotak papan + dua batang gantung sampai plafon. */
-export function signBody(b: Batch, cx: number, cz: number, n: Normal, y0: number, h: number, w: number, yTop: number): void {
-  const f = new Frame(cx - n[1] * w / 2 + n[0] * 0.05, cz + n[0] * w / 2 + n[1] * 0.05, n[1], -n[0]);
-  f.box(b, -0.05, w + 0.05, y0 - 0.05, y0 + h + 0.05, 0, 0.1, rgb('#1b2338'), 0.8, true);
-  if (yTop > y0 + h + 0.06) for (const u of [w * 0.15, w * 0.85]) f.box(b, u - 0.025, u + 0.025, y0 + h, yTop, 0.03, 0.08, STEEL, 0.8);
-}
-export function doubleSign(b: Batch, atlas: Atlas, cx: number, cz: number, n: Normal, y0: number, h: number, front: readonly string[], back: readonly string[], yTop: number): void {
-  signBody(b, cx, cz, n, y0, h, Math.max(signWidth(front, h), signWidth(back, h)), yTop);
-  signFace(b, atlas, cx, cz, n, y0, h, front);
-  signFace(b, atlas, cx, cz, [-n[0], -n[1]], y0, h, back);
+function drawRow(b: Batch, atlas: Atlas, s: Sign, { n }: Face, row: Row, y0: number): void {
+  const { w } = s, groups = row.map(groupKeys), spare = w - widthOf(groups.flat(), s.h), only = row.length === 1 ? row[0]!.arrow : null;
+  const f = new Frame(s.x - n[1] * w / 2 + n[0] * 0.07, s.z + n[0] * w / 2 + n[1] * 0.07, n[1], -n[0]);
+  let u = row.length > 1 || only === 'kiri' ? 0 : only === 'kanan' ? spare : spare / 2;
+  for (const keys of groups) {
+    for (const key of keys) { const kw = aspectOf(key) * s.h; f.panel(b, u, u + kw, y0 + 0.01, y0 + s.h - 0.01, 0, atlas.uv(key), [1.06, 1.06, 1.06]); u += kw; }
+    u += spare / Math.max(1, row.length - 1); // beberapa arah: rata kiri-kanan, sisa lebar jadi pemisah
+  }
 }

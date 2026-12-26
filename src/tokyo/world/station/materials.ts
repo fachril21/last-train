@@ -48,15 +48,16 @@ outgoingLight += refl * fres * uGloss;
 
 /** Benda yang terlalu dekat kamera larut dengan pola titik, jadi papan dan pilar tidak menutup pemain. */
 export function fadeNear(m: THREE.MeshBasicMaterial, near: number, far: number): THREE.MeshBasicMaterial {
-  m.onBeforeCompile = (s) => {
-    s.uniforms['uFade'] = { value: new THREE.Vector2(near, far) };
-    s.vertexShader = `varying vec3 vNear;\n${s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNear = mvPosition.xyz;')}`;
-    s.fragmentShader = `varying vec3 vNear; uniform vec2 uFade;\n${s.fragmentShader.replace('void main() {', `void main() {
-  float keep = smoothstep(uFade.x, uFade.y, length(vNear));
-  if (keep < 1.0 && keep <= fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard;`)}`;
-  };
+  m.onBeforeCompile = (s) => addNearFade(s, near, far);
   m.customProgramCacheKey = () => 'pudar-dekat';
   return m;
+}
+export function addNearFade(s: THREE.WebGLProgramParametersWithUniforms, near: number, far: number): void {
+  s.uniforms['uFade'] = { value: new THREE.Vector2(near, far) };
+  s.vertexShader = `varying vec3 vNear;\n${s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNear = mvPosition.xyz;')}`;
+  s.fragmentShader = `varying vec3 vNear; uniform vec2 uFade;\n${s.fragmentShader.replace('void main() {', `void main() {
+  float keep = smoothstep(uFade.x, uFade.y, length(vNear));
+  if (keep < 1.0 && keep <= fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard;`)}`;
 }
 
 interface FloorOptions { readonly map: THREE.Texture; readonly ceil: number; readonly rect: Rect; readonly gloss: number; readonly wall: THREE.Texture | null }
