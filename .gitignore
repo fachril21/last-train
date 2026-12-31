@@ -9,3 +9,4 @@ playwright-report/
 .impeccable/
 *.stackdump
 .vitest/
+__pycache__/

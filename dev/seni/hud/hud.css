@@ -1,0 +1,180 @@
+/* Dirancang di 1280x720 dengan token px; zoom menjaga proporsi di layar besar. */
+.seni-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: var(--tinta);
+    /* Bahnschrift hanya ada di Windows; di tempat lain huruf sistem, panelnya boleh sedikit melebar. */
+  --huruf: "Bahnschrift", system-ui, sans-serif;
+  --bibir: inset 0 -4px 0 var(--kertas-2);
+  font: 400 16px/1.2 var(--huruf);
+}
+@media (min-width: 1500px) and (min-height: 840px) { .seni-hud { zoom: 1.25; } }
+@media (min-width: 1800px) and (min-height: 1000px) { .seni-hud { zoom: 1.5; } }
+@media (min-width: 2400px) and (min-height: 1350px) { .seni-hud { zoom: 2; } }
+@media (min-width: 3600px) and (min-height: 2000px) { .seni-hud { zoom: 3; } }
+
+.seni-hud * { box-sizing: border-box; margin: 0; }
+.seni-hud svg { display: block; }
+.seni-hud [lang="ja"] { font-family: "BIZ UDPGothic", "Yu Gothic UI", Meiryo, "Hiragino Sans", "Noto Sans CJK JP", sans-serif; font-weight: 700; }
+
+.seni-hud .panel {
+  position: relative;
+  border-radius: var(--s4);
+  background: var(--kertas);
+  box-shadow: var(--tepi), var(--bibir);
+}
+
+/* Jendela kereta: bingkai gading, karet gelap, kaca dengan pantulan tegas. */
+.seni-hud .jendela {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-sedang);
+  background: linear-gradient(115deg, #0000 58%, #ffffff12 0 72%, #0000 0 78%, #ffffff12 0 83%, #0000 0) var(--tinta);
+  box-shadow: 0 0 0 3px var(--kertas), 0 0 0 4.500px var(--tinta);
+  color: var(--kertas);
+}
+
+.seni-hud .petunjuk { position: absolute; left: var(--s6); top: var(--s6); max-width: 480px; }
+/* Garis warna jalur tipis di kaki panel, seperti garis di badan kereta. */
+.seni-hud .langkah {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 18px var(--s4) 13px;
+  background: linear-gradient(var(--tinta) 0 1.5px, var(--jalur) 0) bottom / 100% 7px no-repeat var(--kertas);
+  box-shadow: var(--tepi);
+}
+.seni-hud .langkah .jendela { flex: none; width: 60px; padding: 6px; }
+.seni-hud .langkah .jendela::before, .seni-hud .langkah .jendela::after {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  background: var(--kertas-2);
+  border: 1.5px solid var(--tinta);
+  scale: 0 1;
+  transform-origin: left;
+}
+.seni-hud .langkah .jendela::after { inset: 0 0 0 50%; transform-origin: right; }
+.seni-hud .langkah g { visibility: hidden; transition: visibility 0s 130ms; } /* berganti saat pintu tertutup */
+.seni-hud [data-ikon="gerbang"] .ikon-gerbang, .seni-hud [data-ikon="peron"] .ikon-peron,
+.seni-hud [data-ikon="tunggu"] .ikon-tunggu, .seni-hud [data-ikon="naik"] .ikon-naik { visibility: visible; }
+.seni-hud .tiang { fill: var(--kertas); }
+.seni-hud .teduh { fill: var(--garis); }
+.seni-hud .sorot { fill: var(--jalur); }
+.seni-hud .kaca { fill: var(--tinta); }
+.seni-hud .jarum { fill: none; stroke: var(--tinta); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.seni-hud .arah { fill: var(--aksen); stroke: var(--tinta); stroke-width: 2.5; }
+.seni-hud .judul { font-size: 26px; font-weight: 700; line-height: 1.15; text-wrap: balance; }
+.seni-hud .rinci { display: flex; align-items: center; gap: 7px; margin-top: 2px; font-size: 16px; color: var(--tinta-2); }
+.seni-hud .gulung { position: relative; overflow: hidden; }
+.seni-hud .gulung span { display: block; }
+.seni-hud .gulung .lama { position: absolute; top: 0; left: 0; }
+.seni-hud .cincin {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 4.500px solid var(--jalur);
+  border-radius: 50%;
+  outline: 1.5px solid var(--tinta);
+  outline-offset: -1px;
+  color: var(--tinta);
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Papan tempat menggantung di panel dengan dua batang, seperti papan peron. */
+.seni-hud .tempat {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  width: max-content;
+  margin: 13px 0 0 var(--s4);
+  padding: 6px var(--s3);
+  border-radius: var(--r-kecil);
+  background: var(--tinta);
+  font-size: 15px;
+  color: var(--kertas);
+}
+.seni-hud .tempat::before {
+  content: "";
+  position: absolute;
+  inset: -11px 20px 100%;
+  border: solid var(--tinta);
+  border-width: 0 4px;
+}
+.seni-hud .tempat strong { font-weight: 600; }
+.seni-hud .tempat span { color: var(--garis); }
+
+.seni-hud .perjalanan { position: absolute; left: var(--s6); bottom: 28px; min-width: 320px; }
+.seni-hud .tenaga {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 216px;
+  margin: 0 0 -2px var(--s4);
+  padding: 4px var(--s3) 5px;
+  border-radius: var(--r-kecil) var(--r-kecil) 0 0;
+  background: var(--tinta);
+  color: var(--kertas);
+  font-size: 14px;
+}
+.seni-hud .batang {
+  flex: 1;
+  height: 9px;
+  border-radius: var(--r-penuh);
+  background:
+    linear-gradient(90deg, #0000 calc(100% - 2px), var(--tinta) 0) 0 0 / 10% 100%,
+    linear-gradient(#0000 60%, #14203a40 0) 0 0 / var(--isi) 100% no-repeat,
+    linear-gradient(var(--aksen) 0 0) 0 0 / var(--isi) 100% no-repeat,
+    var(--tinta-2);
+}
+.seni-hud .ringkasan { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s2) 14px; padding: 10px 14px 14px; }
+.seni-hud .jam { font-size: 48px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.seni-hud .sampai { white-space: nowrap; padding-left: 14px; border-left: 1.5px solid var(--garis); color: var(--tinta-2); }
+.seni-hud .sampai strong { display: block; font-size: 22px; line-height: 1.1; color: var(--tinta); }
+.seni-hud .tujuan { grid-column: 1 / -1; width: 0; min-width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; font-size: 15px; }
+.seni-hud .tujuan h2 { font-size: 22px; line-height: 1.1; }
+.seni-hud .tujuan p { margin-left: auto; color: var(--tinta-2); }
+
+/* Menit lewat menyatu jadi kereta berjendela terang; menit tersisa jadi rel berisi cincin kosong. */
+.seni-hud .menit { grid-column: 1 / -1; display: flex; height: 13px; }
+.seni-hud .lewat { flex: var(--lewat); border-radius: 5px 10px 10px 5px; background: radial-gradient(circle, var(--kertas) 2.600px, #0000 3.100px) 0 0 / calc(100% / var(--lewat)) 100%, linear-gradient(#0000 78%, var(--jalur) 0) var(--tinta); }
+.seni-hud .sisa { flex: calc(var(--total) - var(--lewat)); background: radial-gradient(circle, #0000 1.900px, var(--tinta) 2.400px 3.500px, #0000 4px) 0 0 / calc(100% / (var(--total) - var(--lewat))) 100%; }
+.seni-hud .aksi { position: absolute; right: var(--s6); bottom: 28px; display: grid; justify-items: end; gap: var(--s3); }
+.seni-hud button { pointer-events: auto; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.seni-hud kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.7em;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: var(--kertas);
+  color: var(--tinta);
+  font: 700 14px/1.2 var(--huruf);
+}
+.seni-hud .alat { display: flex; align-items: center; padding: 0; border-radius: var(--r-penuh); }
+.seni-hud .label { display: flex; align-items: center; gap: var(--s2); margin-right: -14px; padding: 5px 22px 5px 6px; font-size: 15px; border-radius: var(--r-kecil) 0 0 var(--r-kecil); background: var(--tinta); color: var(--kertas); }
+.seni-hud .bulat { position: relative; padding: 8px; border-radius: 50%; background: var(--kertas); box-shadow: var(--tepi), var(--bibir); }
+.seni-hud .bulat svg { width: 32px; fill: var(--kertas); stroke: var(--tinta); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.seni-hud .bulat .badan { fill: var(--garis); }
+.seni-hud .bulat .garis { fill: none; stroke-width: 2.5; }
+.seni-hud .bulat .isian { fill: var(--tinta); stroke: none; }
+
+.seni-hud .baris { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s2); }
+.seni-hud :is(.utama, .kedua) { display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 18px 3px; border-radius: var(--r-penuh); font-size: 17px; font-weight: 600; background: var(--kertas); box-shadow: var(--tepi), var(--bibir); }
+.seni-hud .utama { height: 58px; padding-left: 10px; padding-right: var(--s6); background: var(--jalur); color: var(--di-jalur); font-size: 20px; box-shadow: var(--tepi), inset 0 -6px 0 #0003; }
+.seni-hud .utama kbd { width: 38px; height: 38px; border-radius: 50%; font-size: 22px; box-shadow: inset 0 0 0 1.5px var(--tinta), 0 2px 0 var(--tinta); }
+
+.seni-hud :is(.utama, .kedua, .bulat) { transition: translate var(--cepat), box-shadow var(--cepat); }
+.seni-hud :is(.utama, .kedua):hover, .seni-hud .alat:hover .bulat { translate: 0 -2px; box-shadow: inset 0 0 0 3px var(--tinta), 0 6px 0 var(--tinta); }
+.seni-hud .alat:hover .label { text-decoration: underline 2px; text-underline-offset: 3px; }
+.seni-hud :is(.utama, .kedua):active, .seni-hud .alat:active .bulat { translate: 0 4px; box-shadow: inset 0 0 0 3px var(--tinta); }
+.seni-hud button:focus-visible { outline: 3px solid var(--kertas); outline-offset: 3px; box-shadow: 0 0 0 3px var(--tinta), 0 0 0 9px var(--tinta); }
+
+@media (prefers-reduced-motion: reduce) {
+  .seni-hud * { transition: none !important; }
+}

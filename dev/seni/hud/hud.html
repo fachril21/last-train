@@ -1,0 +1,74 @@
+<div class="seni-hud">
+  <section class="petunjuk" aria-label="Langkah berikutnya">
+    <div class="panel langkah">
+      <div class="jendela" data-ikon="gerbang" aria-hidden="true">
+        <svg viewBox="0 0 56 56">
+          <g class="ikon-gerbang">
+            <path class="tiang" d="M1 30q0-4 4-4h6q4 0 4 4v22H1zM41 30q0-4 4-4h6q4 0 4 4v22H41z" />
+            <path class="teduh" d="M10 26h1q4 0 4 4v22h-5zM50 26h1q4 0 4 4v22h-5z" />
+            <path class="sorot" d="M3.500 31h4v5h-4zM43.500 31h4v5h-4z" />
+            <path class="arah" d="M26 5q2-2 4 0l12 13q2 4-2.500 4H33l3.500 28q0 3-3 3h-11q-3 0-3-3L23 22h-6.500q-4.500 0-2.500-4z" />
+          </g>
+          <g class="ikon-peron">
+            <path class="teduh" d="M12 0h3v4h-3zM41 0h3v4h-3zM38 21h4l14 33h-5z" />
+            <path class="tiang" d="M6 3h44q2 0 2 2v11H4V5q0-2 2-2zM18 21h20l13 33H5z" />
+            <path class="sorot" d="M4 12h48v4H4z" />
+            <path class="arah" d="M26 24q2-2 4 0l8 9q2 4-2.500 4H33l2 12q0 3-3 3h-8q-3 0-3-3l2-12h-2.500q-4.500 0-2.500-4z" />
+          </g>
+          <g class="ikon-tunggu">
+            <path class="teduh" d="M25 0h6v8h-6z" />
+            <circle class="tiang" cx="28" cy="31" r="22" />
+            <path class="teduh" d="M43.600 15.400a22 22 0 0 1-31.200 31.200 24 24 0 0 0 31.200-31.200z" />
+            <path class="jarum" d="M28 17v14l9 6" />
+            <circle class="sorot" cx="28" cy="31" r="3.500" />
+          </g>
+          <g class="ikon-naik">
+            <path class="tiang" d="M20 13q0-9 9-9h17q9 0 9 9v29q0 5-5 5H25q-5 0-5-5z" />
+            <path class="teduh" d="M50 5q5 2 5 8v29q0 5-5 5zM24 49h7l-3 5h-7zM44 49h7l3 5h-7z" />
+            <path class="kaca" d="M24 14q0-5 5-5h17q5 0 5 5v10H24z" />
+            <path class="sorot" d="M20 31h35v5H20z" />
+            <path class="arah" d="M27 27q2 2 0 4L16 41q-3.500 2-3.500-2v-5H4q-2 0-2-2v-6q0-2 2-2h8.500v-5q0-4 3.500-2z" />
+          </g>
+        </svg>
+      </div>
+      <div aria-live="polite">
+        <h2 class="judul gulung"><span>Masuk gerbang, ke peron 2</span></h2>
+        <p class="rinci"><b class="cincin">V</b><span class="detail gulung"><span>Jalur Senja arah Shinjuku</span></span></p>
+      </div>
+    </div>
+    <p class="tempat"><b lang="ja">豪徳寺</b><strong>Gotokuji</strong><span>aula stasiun</span></p>
+  </section>
+
+  <section class="perjalanan" aria-label="Perjalanan" style="--lewat: 7; --total: 30">
+    <div class="tenaga">
+      <span id="hud-tenaga">Tenaga</span>
+      <div class="batang" role="meter" aria-labelledby="hud-tenaga" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64" style="--isi: 64%"></div>
+      <span aria-hidden="true">64%</span>
+    </div>
+    <div class="panel ringkasan">
+      <time class="jam">17:42</time>
+      <p class="sampai"><strong>sisa 23 menit</strong><span>HP tiba <b>18:05</b></span></p>
+      <div class="menit" aria-hidden="true"><i class="lewat"></i><i class="sisa"></i></div>
+      <div class="tujuan"><h2>Shinjuku</h2><b lang="ja">新宿</b><p>Tujuan, pintu Barat</p></div>
+    </div>
+  </section>
+
+  <nav class="aksi" aria-label="Aksi">
+    <button class="alat" type="button" data-aksi="hp">
+      <span class="label"><kbd>M</kbd>Buka HP</span>
+      <span class="bulat"><svg viewBox="0 0 32 32" aria-hidden="true">
+        <path class="badan" d="M7 5q0-3 3-3h12q3 0 3 3v22q0 3-3 3H10q-3 0-3-3z" /><path class="layar" d="M10.500 5.500h11v18h-11z" /><path class="garis" d="M13.500 20v-5h5V9M14.500 26.800h3" /><circle class="isian" cx="18.500" cy="9" r="2" />
+      </svg></span>
+    </button>
+    <button class="alat" type="button">
+      <span class="label"><kbd>Q</kbd>Lihat dari atas</span>
+      <span class="bulat"><svg viewBox="0 0 32 32" aria-hidden="true">
+        <path class="badan" d="m16 16 13 6-13 7.500L3 22z" /><path class="garis" d="m9 25.500 13-6.500" /><path class="layar" d="M3 9q13-12 26 0-13 11-26 0z" /><circle class="isian" cx="16" cy="9" r="3.500" />
+      </svg></span>
+    </button>
+    <div class="baris">
+      <button class="kedua" type="button">Tunggu</button>
+      <button class="utama" type="button"><kbd>E</kbd>Masuk gerbang</button>
+    </div>
+  </nav>
+</div>

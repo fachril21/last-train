@@ -1,0 +1,8 @@
+// Foto contoh gaya. node dev/gaya.shot.mjs [alamat] "x,z,yaw,pitch" ...
+import { chromium } from '@playwright/test';
+const [url = 'http://127.0.0.1:5173', ...spots] = process.argv.slice(2), browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 } }), seen = new Set(); page.on('pageerror', (e) => console.log('ERROR', e.message, e.stack?.split('\n')[1])); page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !seen.has(m.text().slice(0, 80)) && (seen.add(m.text().slice(0, 80)), console.log(m.type(), m.text().slice(0, 500))));
+await page.goto(`${url}/dev/gaya.html`); await page.waitForFunction(() => window.gaya?.siap, null, { timeout: 40000 }); await page.waitForTimeout(1500);
+let n = 0; for (const s of spots.length ? spots : ['0.35,3.2,0,0.1']) { await page.evaluate((s) => { const [x, z, y, p] = s.split(',').map(Number); gaya.pos.set(x, 0, z); gaya.putar(y ?? 0, p ?? 0.1); }, s); await page.waitForTimeout(700); await page.screenshot({ path: `test-results/shots/gaya-${n++}.png` }); }
+console.log(JSON.stringify(await page.evaluate(async () => { const t = []; let l = performance.now(); await new Promise((ok) => { const f = (now) => { t.push(now - l); l = now; t.length < 120 ? requestAnimationFrame(f) : ok(); }; requestAnimationFrame(f); }); t.sort((a, b) => a - b); const i = gaya.renderer.info; return { tengah: t[60].toFixed(1), p95: t[114].toFixed(1), calls: i.render.calls, tris: i.render.triangles, tex: i.memory.textures }; })));
+await browser.close();

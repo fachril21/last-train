@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contoh HUD jalan</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; overflow: hidden; background: #333; }
+    #latar { width: 100vw; height: 100vh; object-fit: cover; display: block; }
+  </style>
+</head>
+<body>
+  <img id="latar" alt="">
+  <main id="hud"></main>
+  <script type="module">
+    import { pasangHud, gantiLangkah } from './hud/hud.ts';
+    const latar = new URLSearchParams(location.search).get('latar') === '1' ? 1 : 0;
+    document.getElementById('latar').src = `/test-results/hud/latar-${latar}.png`;
+    pasangHud(document.getElementById('hud'));
+    document.querySelector('.utama').addEventListener('click', () => gantiLangkah('Tunggu di peron 1', 'Kereta datang 2 menit lagi'));
+  </script>
+</body>
+</html>

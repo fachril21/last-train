@@ -1,0 +1,195 @@
+.hud-karcis {
+  --u: min(0.625vw, 1.1111vh);
+  --kertas: #e7e5df;
+  --tepi: #9b9995;
+  --tinta: #1d2633;
+  --tinta-2: #434952;
+  --daya: #17695f;
+  --tint: color-mix(in srgb, var(--jalur, #d9372b) 34%, var(--kertas));
+  --guilloche: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' fill='none' stroke='%23000' stroke-width='.55'%3E%3Cpath d='M0 10C7 0 13 0 20 10S33 20 40 10M0 10C7 20 13 20 20 10S33 0 40 10M0 10C7 4 13 4 20 10S33 16 40 10M0 10C7 16 13 16 20 10S33 4 40 10M0 0C7 10 13 10 20 0S33-10 40 0M0 0C7 6 13 6 20 0S33-6 40 0M0 20C7 10 13 10 20 20S33 30 40 20M0 20C7 14 13 14 20 20S33 26 40 20M20 0C27 10 33 10 40 0M20 0C27 6 33 6 40 0M20 20C27 10 33 10 40 20M20 20C27 14 33 14 40 20'/%3E%3C/svg%3E");
+}
+
+.hud-karcis * { box-sizing: border-box; margin: 0; }
+
+.hud-karcis :is(section, nav) { position: fixed; pointer-events: none; }
+
+.hud-karcis .karcis {
+  isolation: isolate;
+  color: var(--tinta);
+  font: calc(1.8 * var(--u)) / 1.15 "Franklin Gothic Medium", "BIZ UDGothic", "Arial Narrow", sans-serif;
+  text-shadow: 0 1px 0 #fff9;
+  filter: drop-shadow(0 calc(0.45 * var(--u)) 0 var(--tepi)) drop-shadow(0 calc(0.5 * var(--u)) calc(0.7 * var(--u)) #10141c80);
+}
+.hud-karcis .karcis:not(section, .nama) { position: relative; }
+
+/* Kartu di ::before supaya lubang hanya memotong kertas; tebal kartu datang dari filter induknya. */
+.hud-karcis .karcis::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: calc(0.2 * var(--u));
+  background: linear-gradient(#fff4, #fff0 30%) var(--kertas);
+}
+.hud-karcis .karcis::after {
+  content: "";
+  position: absolute;
+  inset: calc(0.6 * var(--u));
+  z-index: -1;
+  background: color-mix(in srgb, var(--tint) 28%, #0000);
+  box-shadow: inset 0 0 calc(1 * var(--u)) calc(0.5 * var(--u)) var(--tint);
+  mask: var(--guilloche) 0 0 / calc(4 * var(--u)) calc(2 * var(--u));
+}
+
+.hud-karcis strong, .hud-karcis b { font-weight: 400; }
+.hud-karcis [lang="ja"] { font-family: "BIZ UDGothic", "Yu Gothic", Meiryo, sans-serif; font-weight: 700; }
+
+.hud-karcis .kiri {
+  position: fixed;
+  left: calc(3 * var(--u));
+  top: calc(3 * var(--u));
+  min-width: calc(46 * var(--u));
+  display: grid;
+  gap: calc(1.8 * var(--u));
+}
+.hud-karcis .kiri section { position: relative; }
+
+.hud-karcis .perjalanan {
+  --strip: calc(2.7 * var(--u));
+  --sela: calc(1.4 * var(--u));
+  --sel: calc((100% - 2 * var(--sela)) / var(--total));
+  padding: calc(1.2 * var(--u)) calc(1.8 * var(--u)) calc(1 * var(--u) + var(--strip));
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: end;
+  column-gap: calc(1.4 * var(--u));
+  white-space: nowrap;
+}
+.hud-karcis .perjalanan::before {
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--strip) + 1px) no-repeat,
+    linear-gradient(#000 0 0) right bottom / calc((var(--total) - var(--lewat)) * var(--sel) + var(--sela)) var(--strip) no-repeat,
+    linear-gradient(#000 0 0) left bottom / var(--sela) var(--strip) no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 30' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H16V30H0zM3.5 9V19a4.5 4.5 0 0 0 9 0V9a4.5 4.5 0 0 0-9 0z'/%3E%3C/svg%3E") left var(--sela) bottom / var(--sel) var(--strip) repeat-x;
+}
+.hud-karcis .perjalanan::after { bottom: var(--strip); }
+.hud-karcis :is(.kop, .tiba) { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
+.hud-karcis .kop { color: var(--tinta-2); }
+.hud-karcis .seri { font-family: "Courier New", monospace; font-weight: 700; letter-spacing: 0.12em; }
+.hud-karcis .jam { font-size: calc(7 * var(--u)); line-height: 1; letter-spacing: -0.02em; }
+.hud-karcis .panah { width: calc(2.6 * var(--u)); margin-bottom: calc(2 * var(--u)); fill: var(--tinta); }
+.hud-karcis .tujuan { font-size: calc(4 * var(--u)); font-weight: 400; line-height: 1; padding-bottom: calc(0.8 * var(--u)); }
+.hud-karcis .tujuan span { display: block; font-size: calc(2.4 * var(--u)); letter-spacing: 0.3em; }
+.hud-karcis .tiba { border-top: 1px solid var(--tinta); padding-top: calc(0.6 * var(--u)); font-size: calc(2.2 * var(--u)); }
+.hud-karcis .menit {
+  position: absolute;
+  inset: auto var(--sela) 0;
+  height: var(--strip);
+  z-index: -3;
+  background: linear-gradient(var(--tepi) 24%, var(--tinta) 0 90%, #0000 0);
+}
+.hud-karcis .menit + .menit {
+  left: calc(var(--sela) + var(--lewat) * var(--sel));
+  z-index: auto;
+  background: radial-gradient(circle calc(0.5 * var(--u)), #0000 calc(97% - 1.5px), var(--tinta) calc(100% - 1.5px) 97%, #0000) 0 0 / calc(100% / (var(--total) - var(--lewat))) 100%;
+}
+.hud-karcis .tiba strong { font-size: calc(2.8 * var(--u)); }
+
+.hud-karcis .langkah {
+  padding: calc(1.2 * var(--u)) calc(1.8 * var(--u));
+  gap: calc(1.4 * var(--u));
+}
+.hud-karcis .lambang {
+  display: grid;
+  place-items: center;
+  width: calc(5 * var(--u));
+  aspect-ratio: 1;
+  border: calc(0.8 * var(--u)) solid var(--jalur, #d9372b);
+  border-radius: 50%;
+  background: var(--kertas);
+  font-size: calc(2.6 * var(--u));
+}
+.hud-karcis :is(.langkah, .tempat) { display: flex; align-items: center; }
+.hud-karcis :is(.langkah, .tempat) :is(strong, span) { display: block; }
+.hud-karcis .langkah strong { font-size: calc(2.5 * var(--u)); }
+.hud-karcis :is(.langkah, .tempat) span { color: var(--tinta-2); }
+
+.hud-karcis .tempat {
+  right: calc(3 * var(--u));
+  top: calc(3 * var(--u));
+  padding: calc(1.2 * var(--u)) calc(1.8 * var(--u));
+  gap: calc(1.6 * var(--u));
+}
+.hud-karcis .tempat b { font-size: calc(3.6 * var(--u)); }
+.hud-karcis .tempat strong { font-size: calc(2.2 * var(--u)); }
+
+.hud-karcis .tenaga { left: calc(3 * var(--u)); bottom: calc(3 * var(--u)); display: flex; }
+.hud-karcis .nama { position: relative; padding: calc(1.1 * var(--u)) calc(1.4 * var(--u)); }
+.hud-karcis .baki {
+  width: calc(32 * var(--u));
+  background: linear-gradient(90deg, #0000 calc(100% - 1px), var(--tinta-2) 0) 0 0 / 10% 100% var(--tepi);
+}
+.hud-karcis .baki .karcis { height: 100%; }
+.hud-karcis .baki .karcis::before, .hud-karcis .baki .karcis::after, .hud-karcis .kupon {
+  clip-path: inset(0 calc(100% - var(--isi)) -1em 0);
+  transition: clip-path 0.3s;
+}
+.hud-karcis .baki .karcis::after { left: 0; right: 0; }
+.hud-karcis .kupon {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle calc(0.15 * var(--u)), var(--tinta) 90%, #0000) calc(50% / 9) 0 / 10% calc(0.7 * var(--u)),
+    linear-gradient(90deg, #0000 calc(0.6 * var(--u)), var(--daya) 0 calc(100% - 0.6 * var(--u)), #0000 0) 0 50% / 10% 50% repeat-x;
+}
+
+.hud-karcis .aksi {
+  right: calc(3 * var(--u));
+  bottom: calc(3 * var(--u));
+  width: calc(48 * var(--u));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: calc(1.4 * var(--u));
+}
+.hud-karcis button {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: calc(1 * var(--u));
+  border: 0;
+  border-radius: calc(0.2 * var(--u));
+  background: none;
+  padding: calc(1 * var(--u)) calc(3.2 * var(--u)) calc(1 * var(--u)) calc(1.2 * var(--u));
+  cursor: pointer;
+}
+.hud-karcis button:is(.utama, .kedua) { font-size: calc(2.6 * var(--u)); padding: calc(1.6 * var(--u)) calc(4 * var(--u)) calc(1.6 * var(--u)) calc(3 * var(--u)); }
+.hud-karcis kbd {
+  font: inherit;
+  min-width: 1.7em;
+  padding: 0.2em 0.35em;
+  text-align: center;
+  border: 1.5px solid var(--tinta);
+  border-bottom-width: calc(0.4 * var(--u));
+  border-radius: calc(0.4 * var(--u));
+  background: var(--kertas);
+}
+
+.hud-karcis button.karcis::after { right: calc(2.4 * var(--u)); }
+.hud-karcis button:is(.utama, .kedua)::before { background-image: linear-gradient(90deg, var(--cap) var(--pita), #0000 0); }
+.hud-karcis button.kedua { --cap: var(--daya); --pita: calc(1 * var(--u)); }
+.hud-karcis .kedua::after { left: calc(1.6 * var(--u)); }
+.hud-karcis button.utama { --cap: var(--jalur, #d9372b); --pita: calc(6.6 * var(--u)); padding-left: calc(8 * var(--u)); }
+.hud-karcis .utama::after { left: calc(7.2 * var(--u)); }
+.hud-karcis .utama kbd { position: absolute; left: calc(1.2 * var(--u)); width: calc(4.2 * var(--u)); }
+
+.hud-karcis button:is(:hover, :focus-visible)::before {
+  mask: radial-gradient(circle at calc(100% - 1.3 * var(--u)) 50%, #0000 calc(0.7 * var(--u)), #000 calc(0.75 * var(--u)));
+}
+.hud-karcis button:is(:hover, :focus-visible) kbd { background: var(--tinta); color: var(--kertas); text-shadow: none; }
+.hud-karcis button:active { translate: 0 calc(0.35 * var(--u)); filter: drop-shadow(0 calc(0.1 * var(--u)) 0 var(--tepi)); }
+.hud-karcis button:focus-visible { outline: 3px solid var(--kertas); outline-offset: 3px; box-shadow: 0 0 0 3px var(--tinta); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-karcis * { transition: none !important; }
+}

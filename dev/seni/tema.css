@@ -1,0 +1,10 @@
+/* Bentuk diadaptasi dari Material (sudut bertingkat, chip, tombol lebar), rupanya milik kita: tepi bawah tegas ala cel shading, bukan bayangan kabur. */
+:root {
+  --tinta: #14203a; --tinta-2: #4b5670; --kertas: #f3f0e9; --kertas-2: #e3dfd4; --garis: #c9c4b6;
+  --jalur: #d9372b; --di-jalur: #fff; --aksen: #f2c230; --aman: #1d6b5c;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+  --r-kecil: 8px; --r-sedang: 12px; --r-besar: 20px; --r-penuh: 999px;
+  --tepi: 0 0 0 1.5px var(--tinta), 0 5px 0 1px var(--tinta); /* kedalaman panel */
+  --huruf: "Bahnschrift", system-ui, "BIZ UDPGothic", "Yu Gothic UI", sans-serif;
+  --cepat: 160ms cubic-bezier(.2, .8, .2, 1);
+}
