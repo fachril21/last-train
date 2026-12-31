@@ -1,0 +1,27 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.uji { position: fixed; z-index: 50; right: 12px; top: 12px; bottom: 12px; width: 264px; display: flex; flex-direction: column; gap: 12px; padding: 14px; box-sizing: border-box; overflow-y: auto; border-radius: 20px; background: #fffffff2; color: #1d2430; font: 13px/1.35 system-ui, sans-serif; box-shadow: 0 6px 24px #0b102655; scrollbar-width: thin; }
+.uji[hidden], .uji [hidden] { display: none; }
+.uji-kiri { right: auto; left: 12px; top: 64px; bottom: auto; width: 224px; }
+.uji h2 { margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+.uji button, .uji select { font: inherit; color: inherit; min-height: 30px; border: 1px solid #c5ccd8; border-radius: 15px; background: #fff; padding: 4px 11px; cursor: pointer; }
+.uji button:hover { background: #e8f1ee; }
+.uji button[aria-pressed="true"] { background: #0b6b5d; border-color: #0b6b5d; color: #fff; }
+.uji :focus-visible, .uji-buka:focus-visible { outline: 3px solid #0b6b5d; outline-offset: 2px; }
+.uji select { width: 100%; margin-bottom: 8px; }
+.uji-baris { display: flex; flex-wrap: wrap; gap: 5px; }
+.uji-coba { margin: 8px 0 0; }
+.uji label.uji-geser { display: grid; grid-template-columns: 1fr auto; margin-bottom: 9px; }
+.uji-geser b { font-weight: 600; }
+.uji-geser span { font-variant-numeric: tabular-nums; }
+.uji-geser input { grid-column: 1 / -1; width: 100%; margin: 3px 0; accent-color: #0b6b5d; }
+.uji-geser small { grid-column: 1 / -1; color: #525c6c; font-size: 11.5px; }
+.uji-angka { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 0; }
+.uji-angka dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.uji canvas { width: 100%; height: 72px; margin-top: 8px; border-radius: 8px; background: #eef1f5; }
+.uji-ket { margin: 2px 0 0; font-size: 11.5px; color: #525c6c; }
+.uji-ket i { display: inline-block; width: 14px; height: 3px; margin: 0 4px 3px 0; vertical-align: middle; }
+.uji-ket i + i, .uji-ket span + i { margin-left: 8px; }
+.uji-buka { position: fixed; z-index: 49; right: 12px; top: 12px; border: 0; border-radius: 18px; padding: 9px 14px; font: 600 13px system-ui, sans-serif; background: #fffffff2; color: #1d2430; cursor: pointer; }
+/* Petunjuk perjalanan tidak dipakai di sini; tombol E dan tenaga lari tetap yang asli. */
+.kt-title, .kt-phone, .kt-dest, .kt-step, .kt-clock, .kt-rivals, .kt-tools, .kt-toast { display: none !important; }

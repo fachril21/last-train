@@ -1,16 +1,17 @@
 import { type Rng, mulberry32 } from '../../core/rng.ts';
-import { heightAt } from '../../core/plan.ts';
+import { GATE_OPENINGS, heightAt } from '../../core/plan.ts';
 import type { Point, StationPlan, Track } from '../../types.ts';
 import { ALIGHT_ROWS, type Loads, TrainDoors } from './doors.ts';
-import { type Field, type Lane, type Nav, buildNav, cellX, cellZ, hallAt, hallCell, wayOut, wayTo } from './fields.ts';
-import { Mover, canStand } from './motion.ts';
+import { type Field, type Lane, type Nav, IN_ROWS, OUT_ROWS, SpotUse, buildNav, cellX, cellZ, hallAt, hallCell, wayOut, wayTo } from './fields.ts';
+import { canStand } from './dodge.ts';
+import { Mover } from './motion.ts';
 import { DOORS, People, QueueSlots, Stage, type StageId } from './state.ts';
 
 const MAX_DT = 0.1, FADE_TIME = 0.35, LANE = 2.62, EDGE = 0.28, STUCK_LIMIT = 0.9;
-const ALIGHT_GAP = 0.55, RESERVE = 0.1, MAX_QUEUED = 0.44;
+const SPAWN_ROOM = 1.5, GATE_VIEW = 4, ALIGHT_GAP = 0.55, RESERVE = 0.1, MAX_QUEUED = 0.44;
 const NEAR_X = 38, FAR_X = 46, STAIR_VIEW = 11, NO_TARGET = 99999, DEEP = 4, BUSY_PLATFORM = 0.24, BUSY_HALL = 0.36;
 
-export interface CrowdInput { readonly player: Point; readonly openTracks: readonly string[]; readonly loads?: Loads }
+export interface CrowdInput { readonly player: Point; readonly vel?: Point; readonly openTracks: readonly string[]; readonly loads?: Loads }
 
 /** Simulasi murni (tanpa three): orang masuk gerbang, turun, antre, naik kereta; yang turun naik ke aula lalu pindah peron atau keluar. */
 export class CrowdSim {
@@ -22,7 +23,7 @@ export class CrowdSim {
   private readonly mover: Mover;
   private readonly doors: TrainDoors;
   private readonly queuedAt: Int16Array; // jumlah antre per peron
-  private readonly spotUsed: Uint8Array;
+  private readonly spots: SpotUse;
   private hidden = 0;
   private queued = 0;
   private cursor = 0;
@@ -39,7 +40,7 @@ export class CrowdSim {
     this.mover = new Mover(this.people, this.nav.grid, plan);
     this.doors = new TrainDoors(this.tracks, this.nav);
     this.queuedAt = new Int16Array(plan.platforms.length);
-    this.spotUsed = new Uint8Array(this.nav.spots.length);
+    this.spots = new SpotUse(this.nav.spots);
     for (let i = 0; i < count; i++) this.scatter(i);
   }
 
@@ -48,6 +49,7 @@ export class CrowdSim {
     if (step === 0) return;
     this.px = s.player.x; this.pz = s.player.z;
     this.doors.update(step, s.openTracks, s.loads, this.arrive);
+    this.mover.dodge.see(step, s.player, s.vel);
     this.mover.index();
     for (let i = 0; i < this.people.count; i++) this.live(i, step);
     if (this.people.count > 0) this.refocus();
@@ -162,16 +164,7 @@ export class CrowdSim {
     this.setStage(i, Stage.WalkOut);
   }
 
-  private pickSpot(i: number, hall: number): boolean {
-    const n = this.spotUsed.length, first = Math.floor(this.rng() * n);
-    for (let k = 0; k < n; k++) {
-      const s = (first + k) % n;
-      if (this.spotUsed[s] || this.nav.spots[s]!.hall !== hall) continue;
-      this.spotUsed[s] = 1; this.people.route[i] = s;
-      return true;
-    }
-    return false;
-  }
+  private pickSpot(i: number, hall: number): boolean { return (this.people.route[i] = this.spots.take(hall, this.rng())) >= 0; }
 
   private joinQueue(i: number, platform: number): boolean {
     if (platform < 0) return false;
@@ -288,6 +281,7 @@ export class CrowdSim {
     const { people: p } = this, stage = p.stage[i];
     if (stage === Stage.Hidden) return this.wait(i, dt);
     if (stage === Stage.Alight && (p.timer[i]! -= dt) > 0) return;
+    if (stage === Stage.Alight && p.fade[i] === 0) p.z[i] = this.mover.dodge.throughDoor(i, this.edgeX(p.track[i]!), this.tracks[p.track[i]!]!.doors[p.route[i]!]!.z, p.z[i]!);
     if (stage !== Stage.Leave && stage !== Stage.Board && p.fade[i]! < 1) p.fade[i] = Math.min(1, p.fade[i]! + dt / FADE_TIME);
     if (stage === Stage.Queue) this.queue(i, dt);
     else if (stage === Stage.Board) this.board(i, dt);
@@ -303,22 +297,29 @@ export class CrowdSim {
     if (p.timer[i]! > 0 || this.hidden < p.count * RESERVE) return;
     const gate = rng() < 0.5 ? 0 : 1, h = nav.exitHall[gate]!, hall = nav.halls[h]!;
     if (!nav.lanes.some((pair) => pair.some((l) => l.hall === h))) { p.timer[i] = 1; return; } // denah sebagian: dari pintu ini tidak ke mana-mana
+    const x = gate ? hall.x1 - 0.4 : hall.x0 + 0.4, z = hall.z0 + 3.5 + Math.floor(rng() * 8);
+    if (Math.hypot(x - this.px, z - this.pz) < SPAWN_ROOM) return; // jangan muncul di badan pemain
     this.hidden--;
     p.dest[i] = gate;
     p.route[i] = Math.floor(rng() * nav.gatesIn[0]!.length);
-    this.warp(i, gate ? hall.x1 - 0.4 : hall.x0 + 0.4, hall.z0 + 3.5 + Math.floor(rng() * 8));
+    this.warp(i, x, z);
     p.yaw[i] = gate ? -Math.PI / 2 : Math.PI / 2;
     this.setStage(i, Stage.Enter);
   }
 
-  private follow(i: number, field: Field, dt: number): number {
+  private follow(i: number, field: Field, dt: number): void {
     const { people: p, nav } = this, { z0 } = nav.halls[hallAt(nav.halls, p.z[i]!)]!, c = hallCell(nav.cols, p.x[i]!, p.z[i]!, z0), lost = p.stuck[i]! > STUCK_LIMIT;
     const t = (lost ? field.step : field.next)[c]!, k = lost ? 0 : 1;
-    return this.mover.go(i, cellX(nav.cols, t) + p.offX[i]! * k, cellZ(nav.cols, t, z0) + p.offZ[i]! * k, dt, this.px, this.pz, p.yaw[i]!, false);
+    this.mover.go(i, cellX(nav.cols, t) + p.offX[i]! * k, cellZ(nav.cols, t, z0) + p.offZ[i]! * k, dt, p.yaw[i]!, false);
   }
 
   private hallWalk(i: number, dt: number): void {
     const { people: p, nav, plan: { gates } } = this, stage = p.stage[i], x = p.x[i]!, gate = p.dest[i]!;
+    if (stage === Stage.Enter || stage === Stage.ToGate) {
+      const rows = stage === Stage.Enter ? IN_ROWS : OUT_ROWS, line = (gate ? gates.timur : gates.barat) + 0.5, { dodge } = this.mover;
+      if (dodge.comingThrough(i, line, p.z[i]!)) { this.mover.go(i, x, p.z[i]!, dt, p.yaw[i]!, false); return; }
+      if (dodge.near(i, GATE_VIEW) && dodge.blocks(line, nav.halls[nav.exitHall[gate]!]!.z0 + GATE_OPENINGS[rows[p.route[i]!]!]! + 0.5)) p.route[i] = (p.route[i]! + 1) % rows.length;
+    }
     if (stage === Stage.Enter) {
       this.follow(i, nav.gatesIn[gate]![p.route[i]!]!, dt);
       if (gate ? x < gates.timur : x > gates.barat + 1) this.chooseInHall(i);
@@ -333,19 +334,20 @@ export class CrowdSim {
     } else this.chooseInHall(i);
   }
 
-  private freeSpot(i: number): void { if (this.people.stage[i] === Stage.ToSpot || this.people.stage[i] === Stage.Dwell) this.spotUsed[this.people.route[i]!] = 0; }
+  private freeSpot(i: number): void { if (this.people.stage[i] === Stage.ToSpot || this.people.stage[i] === Stage.Dwell) this.spots.free(this.people.route[i]!); }
 
   private dwell(i: number, dt: number): void {
     const { people: p } = this, s = this.nav.spots[p.route[i]!]!;
-    this.mover.go(i, s.x, s.z, dt, this.px, this.pz, s.face, true);
+    this.mover.go(i, s.x, s.z, dt, s.face, true);
     if ((p.timer[i]! -= dt) > 0) return;
     this.freeSpot(i);
     if (this.rng() < 0.6 && this.plan.platforms.length > 0) this.headFor(i, this.randomPlatform()); else this.headOut(i);
   }
 
   private leave(i: number, dt: number): void {
-    const { people: p, plan: { hall } } = this, goal = p.dest[i] ? hall.x1 - 0.3 : hall.x0 + 0.3;
-    this.mover.go(i, goal + (p.dest[i] ? 2 : -2), p.z[i]!, dt, this.px, this.pz, p.yaw[i]!, false);
+    const { people: p, plan: { hall, gates } } = this, goal = p.dest[i] ? hall.x1 - 0.3 : hall.x0 + 0.3;
+    this.mover.go(i, goal + (p.dest[i] ? 2 : -2), p.z[i]!, dt, p.yaw[i]!, false);
+    if (p.dest[i] ? p.x[i]! < gates.timur + 0.4 : p.x[i]! > gates.barat + 0.6) return this.setStage(i, Stage.ToGate);
     if (Math.abs(goal - p.x[i]!) > 0.8) return;
     if ((p.fade[i]! -= dt / FADE_TIME) <= 0) this.hide(i, 0.5 + this.rng() * 4);
   }
@@ -365,7 +367,7 @@ export class CrowdSim {
     else if (stage === Stage.Alight) { tx = this.laneX(p.track[i]!, 0); if (Math.abs(tx - p.x[i]!) < 0.4) { this.doors.alight(p.track[i]!, p.route[i]!, -1); return this.walkOut(i); } }
     else if (stage === Stage.WalkOut) { tx = deep < 6 ? lane.up + p.offX[i]! * 3 : this.laneX(p.track[i]!, -0.12 + jitter); tz -= dir * 1.8; }
     if (p.stuck[i]! > STUCK_LIMIT && (stage === Stage.WalkIn || stage === Stage.WalkOut)) tz = p.z[i]!; // tertahan tiang karena terdesak antrean: kembali ke lajur dulu
-    this.mover.go(i, tx, tz, dt, this.px, this.pz, p.yaw[i]!, false);
+    this.mover.go(i, tx, tz, dt, p.yaw[i]!, false);
   }
 
   /** Kaki tangga: antre kalau ini peronnya, kalau tidak terus ke tangga di ujung satunya. */
@@ -380,15 +382,15 @@ export class CrowdSim {
   private queue(i: number, dt: number): void {
     const { people: p, slots } = this, track = p.track[i]!;
     const slot = (p.slot[i] = slots.advance(i, p.slot[i]!));
-    this.mover.go(i, slots.x(slot), slots.z(slot) + p.offZ[i]! * 0.4, dt, this.px, this.pz, this.trackFace(track), true);
+    this.mover.go(i, slots.x(slot), slots.z(slot) + p.offZ[i]! * 0.4, dt, this.trackFace(track), true);
     if (this.doors.mayBoard(track, slot, p.offX[i]!)) this.setStage(i, Stage.Board);
   }
 
   private board(i: number, dt: number): void {
-    const { people: p } = this, track = p.track[i]!, edge = this.edgeX(track), door = this.tracks[track]!.doors[QueueSlots.door(p.slot[i]!)]!, dz = door.z - p.z[i]!;
+    const { people: p } = this, track = p.track[i]!, edge = this.edgeX(track), door = this.tracks[track]!.doors[QueueSlots.door(p.slot[i]!)]!, z = this.mover.dodge.throughDoor(i, edge, door.z, door.z), dz = z - p.z[i]!;
     if (!this.doors.open[track] && p.fade[i]! >= 1) return this.setStage(i, Stage.Queue); // pintu keburu tutup: antre lagi
     const lined = Math.abs(dz) < 0.35;
-    this.mover.go(i, lined ? edge + this.tracks[track]!.side * 0.5 : p.x[i]!, door.z, dt, this.px, this.pz, this.trackFace(track), true);
+    this.mover.go(i, lined ? edge + this.tracks[track]!.side * 0.5 : p.x[i]!, z, dt, this.trackFace(track), true);
     if (!lined || Math.abs(edge - p.x[i]!) > 0.35) return;
     if ((p.fade[i]! -= dt / FADE_TIME) > 0) return;
     this.leaveQueue(i);

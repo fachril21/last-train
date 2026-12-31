@@ -3,7 +3,7 @@ import { createAudio } from '../audio/index.ts';
 import { sentenceOf } from '../audio/kalimat.ts';
 import { decodeChallenge } from '../core/challenge.ts';
 import { callOf, createCity } from '../core/city.ts';
-import { type Input, SKIP_LEAD, currentCall } from '../core/journey.ts';
+import { type Input, type Journey, SKIP_LEAD, currentCall } from '../core/journey.ts';
 import { findPath } from '../core/move.ts';
 import { platformAt } from '../core/plan.ts';
 import { LINES, STATIONS } from '../data/tokyo.ts';
@@ -18,6 +18,7 @@ import { announcementFor } from './announce.ts';
 import { createControls } from './controls.ts';
 import { type Signal, Session } from './session.ts';
 import { crowdAt } from './place.ts';
+import { between } from './sela.ts';
 import { SongPlayer } from './song-player.ts';
 import { Stage } from './stage.ts';
 import { readProgress, saveProgress } from './storage.ts';
@@ -34,6 +35,7 @@ renderer.localClippingEnabled = true; // kereta dipotong di mulut terowongan baw
 let ratio = Math.min(window.devicePixelRatio, 1.5);
 const city = createCity(STATIONS, LINES), cityView = createCityView(STATIONS, LINES), stage = new Stage(city), audio = createAudio();
 let screen: Screen = 'judul', session: Session | null = null, phoneOpen = false, topView = false, muted = false;
+let before: Journey | null = null, aim: Point = { x: 0, z: 0 }; // keadaan sebelum langkah aturan terakhir, dan arah yang ditahan pemain
 let pending: Pick<Input, 'action' | 'target' | 'car'> = {}, stored = 0, sinceUi = 0, titleTime = TITLE_TIME, stepsHeard = 0, slow = 0;
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -95,7 +97,7 @@ function begin(mode: Mode, code?: string): void {
 
 function open(next: Session): void {
   audio.unlock();
-  session = next; screen = 'rencana'; phoneOpen = true; pending = {}; stored = 0;
+  session = next; screen = 'rencana'; phoneOpen = true; pending = {}; stored = 0; before = null;
   stage.city = next.city;
   song.stop(); skipView.stop(); topView = false; stage.setTop(false); stage.reset(); controls.release();
   requestAnimationFrame(() => requestAnimationFrame(() => stage.prewarm(renderer))); // setelah layar HP tampil
@@ -161,8 +163,9 @@ function play(dt: number): void {
   while (stored >= STEP && screen === 'main') {
     stored -= STEP;
     const { right, forward } = controls.axes(), riding = session.journey.ride !== null;
-    const move = riding || phoneOpen ? { x: 0, z: 0 } : stage.view.toWorld(right, forward, topView);
-    const signals = session.advance({ move, run: controls.running(), pace: readProgress().pace, cheer: song.takeCheer(), ...pending }, STEP, phoneOpen);
+    aim = riding || phoneOpen ? { x: 0, z: 0 } : stage.view.toWorld(right, forward, topView);
+    before = session.journey;
+    const signals = session.advance({ move: aim, run: controls.running(), pace: readProgress().pace, cheer: song.takeCheer(), ...pending }, STEP, phoneOpen);
     pending = {};
     signals.forEach(hear);
     if (session.journey.phase === 'arrived' || session.journey.phase === 'lost') finish();
@@ -170,7 +173,7 @@ function play(dt: number): void {
   if (screen !== 'main') { song.stop(); return; }
   song.update(session, dt, phoneOpen);
   const { trip, journey: j, city } = session, s = session;
-  stage.update(trip, j, s.guide(), () => departureRows(city, trip, j), s.ghost, dt);
+  stage.update(trip, between(before, j, stored / STEP), s.guide(), () => departureRows(city, trip, j), s.ghost, aim, dt);
   const here = platformAt(city.plan(j.station), j.pos), crowd = crowdAt(city.stations.get(j.station)!.crowd, j.time);
   audio.setScene({ place: j.ride ? (j.ride.way.service.line.underground ? 'terowongan' : 'kereta') : here ? 'peron' : 'aula', crowd, night: 1 - daylight(j.time), speed: j.ride ? 1 : 0 });
   if (stage.steps !== stepsHeard) { stepsHeard = stage.steps; if (j.moving) audio.footstep(j.running); }
@@ -205,8 +208,8 @@ function adapt(raw: number): void {
 
 const timer = new THREE.Timer();
 timer.connect(document);
-renderer.setAnimationLoop(() => {
-  timer.update();
+renderer.setAnimationLoop((time) => {
+  timer.update(time); // waktu gambarnya tampil; jam saat kode ini jalan selalu goyang
   const raw = Math.max(0, timer.getDelta()), dt = Math.min(raw, MAX_FRAME);
   adapt(raw);
   if (screen === 'main') play(dt); else overview(dt);

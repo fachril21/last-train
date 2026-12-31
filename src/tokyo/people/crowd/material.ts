@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 
-/** Rumus sama dengan gait.ts (jalan biasa), dihitung per titik di GPU supaya 260 orang hanya beberapa draw call. */
+/** Rumus sama dengan legPose di gait.ts (jalan biasa), dihitung per titik di GPU supaya 260 orang hanya beberapa draw call. */
 const POSE = /* glsl */ `
 attribute vec2 aInfo;
 attribute vec4 iPos; attribute vec4 iAnim; attribute vec4 iShape; attribute vec4 iSkin;
 attribute vec3 iTop; attribute vec3 iBottom; attribute vec3 iHair; attribute vec3 iExtra;
 uniform float uTime;
 varying float vFade;
-const float REACH = 0.46;
+const float TAU = 6.2831853, DUTY = 0.58;
 bool isLimb(float id) { return abs(aInfo.x - id) < 0.5; }
 void bend(inout vec3 p, inout vec3 n, float a, float py, float pz) {
   float s = sin(a), c = cos(a);
@@ -16,19 +16,29 @@ void bend(inout vec3 p, inout vec3 n, float a, float py, float pz) {
   n.yz = vec2(c * n.y - s * n.z, s * n.y + c * n.z);
   p.y += py; p.z += pz;
 }
-vec3 gait(float ph, float amp) {
-  float lift = max(0.0, -sin(ph + 0.38)), stance = max(0.0, sin(ph));
-  float hip = REACH * cos(ph) + lift * 0.16, knee = 0.06 + stance * 0.12 + lift * 0.95;
-  float push = max(0.0, -cos(ph)) * stance, strike = max(0.0, cos(ph));
-  return vec3(hip * amp, 0.03 + (knee - 0.03) * amp, (0.2 * strike - 0.55 * push - 0.25 * lift) * amp);
+float hump(float u) { return 3.787 * u * (1.0 - u) * (1.5 - u); }
+float roll(float z, float since) { float t = clamp((-z - 0.06) / 0.43, 0.0, 1.2); return 0.3 * (1.0 - smoothstep(0.0, 1.0, since)) - 0.85 * t * t; }
+/* Pinggul turun dari sikap berdiri; juga dipakai badan di atasnya. */
+float sinkAt(float ph, float on) { return on * (0.01 * cos(2.0 * ph - TAU * DUTY) - 0.022) - 0.006; }
+/* Paha, lutut, kemiringan telapak. step = langkah dalam ukuran model, supaya orang pendek dan tinggi sama-sama menapak. */
+vec3 gait(float ph, float on, float step) {
+  float off = TAU * DUTY, t = mod(ph, TAU), front = step * DUTY * 0.77, back = front - step * DUTY * 2.0, u = max(0.0, (t - off) / (TAU - off)), v = 1.0 - u;
+  float z = mix(front, back, min(1.0, t / off)), pitch = roll(z, 5.0 * t / off);
+  if (u > 0.0) {
+    z = mix(back, front, u * u * (3.0 - 2.0 * u)) - min(0.55, step * 2.0 * (1.0 - DUTY)) * u * v * (v - u);
+    pitch = roll(back, 1.0) * (1.0 - smoothstep(0.0, 0.6, u)) - 0.15 * hump(min(1.0, u * 1.35)) + 0.3 * smoothstep(0.45, 1.0, u);
+  }
+  pitch *= on;
+  float arm = pitch > 0.0 ? 0.09 : -0.16, s = sin(pitch), c = cos(pitch);
+  vec2 a = vec2(z * on + arm * (c - 1.0) - 0.08 * s, 0.87 + sinkAt(ph, on) - arm * s - 0.08 * c - 0.025 * hump(u) * on);
+  float d = clamp(length(a), 0.3, 0.789), knee = acos((d * d - 0.3121) / 0.312);
+  return vec3(atan(a.x, a.y) + asin(0.39 * sin(knee) / d), knee, pitch);
 }
-float drop(vec3 g) { return 0.4 * cos(g.x) + 0.39 * cos(g.x - g.y); }
 void posePerson(inout vec3 p, inout vec3 n) {
   float ph = iAnim.x, amp = iAnim.y, phone = iAnim.z, idle = 1.0 - amp;
-  vec3 gl = gait(ph, amp), gr = gait(ph + PI, amp);
-  float sink = max(drop(gl), drop(gr)) - 0.79;
+  float on = smoothstep(0.0, 0.3, amp), sink = sinkAt(ph, on);
   if (isLimb(1.0) || isLimb(2.0)) {
-    vec3 g = isLimb(1.0) ? gl : gr;
+    vec3 g = gait(isLimb(1.0) ? ph : ph + PI, on, (0.22 + 0.4 * amp) / (iShape.x * iShape.y));
     if (p.y < 0.107) bend(p, n, g.x - g.y - g.z, 0.08, 0.0);
     float k = 1.0 - smoothstep(0.41, 0.53, p.y);
     bend(p, n, g.y * k, 0.47, 0.0);

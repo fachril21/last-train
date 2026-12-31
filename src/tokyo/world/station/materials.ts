@@ -84,13 +84,14 @@ function fxMaterial(): THREE.ShaderMaterial {
   });
 }
 
+const CLOSE = 0.15, CLEAR = 0.5; // yang menutupi pemain dari jauh dilubangi game/tembus.ts, jadi di sini cukup yang menempel di lensa
 export interface MaterialInput { readonly atlas: Atlas; readonly theme: Theme; readonly seed: number; readonly halls: readonly { readonly rect: Rect; readonly wall: THREE.Texture }[]; readonly ceiling: number; readonly stripLuar: Point; readonly stripBawah: Point }
 
 export function createMaterials(o: MaterialInput): Materials {
   const floorMap = floorTexture(o.theme, o.seed), wallMap = wallTexture(o.theme, o.seed), tactileMap = tactileTexture();
   const basic = (map: THREE.Texture, offset = 0) => new THREE.MeshBasicMaterial({ map, vertexColors: true, polygonOffset: offset !== 0, polygonOffsetFactor: offset, polygonOffsetUnits: offset });
   const strip = (p: Point): Rect => ({ x0: p.x, x1: 0, z0: p.z, z1: 0 }); // titik nol pola lampu peron
-  const family = (floor: THREE.MeshBasicMaterial): Family => ({ atlas: fadeNear(basic(o.atlas.texture), 0.9, 2.2), tile: fadeNear(basic(wallMap), 0.9, 2.2), tactile: basic(tactileMap, -2), floor, fx: fxMaterial() });
+  const family = (floor: THREE.MeshBasicMaterial): Family => ({ atlas: fadeNear(basic(o.atlas.texture), CLOSE, CLEAR), tile: fadeNear(basic(wallMap), CLOSE, CLEAR), tactile: basic(tactileMap, -2), floor, fx: fxMaterial() });
   const lantai = o.halls.map((h) => floorMaterial({ map: floorMap, ceil: o.ceiling, rect: h.rect, gloss: 1, wall: h.wall })), dalam = family(lantai[0]!);
   const luar = family(floorMaterial({ map: floorMap, ceil: 3.4, rect: strip(o.stripLuar), gloss: 0.45, wall: null }));
   const bawah = family(floorMaterial({ map: floorMap, ceil: 4, rect: strip(o.stripBawah), gloss: 0.85, wall: null }));

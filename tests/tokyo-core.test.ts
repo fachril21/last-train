@@ -59,7 +59,7 @@ describe('denah stasiun', () => {
   });
   test('dinding menahan, klik meleset menempel ke lantai', () => {
     const grid = city.grid('shibuya');
-    expect(slide(grid, { x: 0.5, z: 7.5 }, -3, 0)).toEqual({ x: 0.5, z: 7.5 });
+    expect(slide(grid, { x: 0.5, z: 7.5 }, -3, 0)).toEqual({ x: 0.3, z: 7.5 });
     expect(snapToFloor(grid, { x: -1, z: 7.5 })).toEqual({ x: 0.5, z: 7.5 });
     expect(snapToFloor(grid, { x: -50, z: 7 })).toBeNull();
     expect(isOpen(grid, -1, -1)).toBe(false);

@@ -19,7 +19,8 @@ export interface Nav {
 
 const ROWS = HALL_DEPTH + 2; // aula + satu baris mulut tangga di utara dan selatan
 const ORTHO = 5, DIAGONAL = 7, WALL_COST = 4, SIGHT = 22, BODY = 0.32, FAR = 1e9;
-const IN_ROWS = [1, 3], OUT_ROWS = [0, 2, 4], MAX_SPOTS = 14, SPOTS_PER_EXTRA_HALL = 7;
+export const IN_ROWS = [1, 3], OUT_ROWS = [0, 2, 4]; // bukaan gerbang yang dipakai masuk dan keluar
+const MAX_SPOTS = 14, SPOTS_PER_EXTRA_HALL = 7;
 
 export const cellX = (cols: number, c: number): number => (c % cols) + 0.5;
 export const cellZ = (cols: number, c: number, z0: number): number => z0 + Math.floor(c / cols) - 0.5;
@@ -151,4 +152,23 @@ export function wayOut(nav: Nav, gates: StationPlan['gates'], platform: number, 
     if (meters < least) { least = meters; best = lane; }
   }
   return best;
+}
+
+/** Tempat berhenti di aula: satu orang per tempat. */
+export class SpotUse {
+  private readonly used: Uint8Array;
+  constructor(private readonly spots: readonly Spot[]) { this.used = new Uint8Array(spots.length); }
+
+  /** Ambil tempat kosong di aula itu, mulai dari titik acak (0..1); -1 kalau penuh. */
+  take(hall: number, from: number): number {
+    const n = this.spots.length, first = Math.floor(from * n);
+    for (let k = 0; k < n; k++) {
+      const s = (first + k) % n;
+      if (this.used[s] || this.spots[s]!.hall !== hall) continue;
+      this.used[s] = 1;
+      return s;
+    }
+    return -1;
+  }
+  free(spot: number): void { this.used[spot] = 0; }
 }

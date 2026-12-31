@@ -5,6 +5,7 @@ import { type Challenge, encodeChallenge } from '../core/challenge.ts';
 import { type City, callOf, isTerminus, nextDeparture } from '../core/city.ts';
 import { APPROACH, type Input, type Journey, boardable, canWait, currentCall, facingTrack, goalAt, nearestCar, startJourney, step, trainAt } from '../core/journey.ts';
 import { type Leg, type Route, findRoute, BEST_PACE } from '../core/router.ts';
+import { RASA } from '../core/rasa.ts';
 import { withClosure } from '../core/tutup.ts';
 import { lossesOf } from '../core/summary.ts';
 import { type Trip, type TripMode, createTrip, dailySeed } from '../core/trips.ts';
@@ -31,6 +32,7 @@ export class Session {
   private still = 0;
   private justArrived = false; // masih di peron tempat turun: diam di sini berarti mencari arah, bukan menunggu
   private resting = false; // pemain memilih waktu normal; berlaku sampai ia berjalan lagi
+  private eager = 0; // sisa detik tombol naik yang dipencet terlalu cepat masih diingat
   private samples: GhostSample[] = [];
   private lastSample = -1;
   private learned: string[] = [];
@@ -80,10 +82,17 @@ export class Session {
 
   /** reading: HP terbuka. Waktu tidak pernah dipercepat selama pemain membaca. */
   advance(input: Input, dt: number, reading = false): Signal[] {
-    const before = this.journey, after = step(this.city, this.trip, before, this.autoWait(input, dt, reading), dt);
+    const before = this.journey, after = step(this.city, this.trip, before, this.autoWait(this.remember(input, dt, reading), dt, reading), dt);
     this.journey = after;
     this.sample(after);
     return this.signals(before, after);
+  }
+
+  /** Tombol naik yang dipencet sesaat sebelum pintu terbuka diulang sampai berhasil. Batal kalau pemain melakukan hal lain. */
+  private remember(input: Input, dt: number, reading: boolean): Input {
+    if (input.action === 'board') this.eager = RASA.ingatTombol;
+    else this.eager = reading || this.journey.ride || input.action || input.target ? 0 : this.eager - dt;
+    return !reading && !input.action && this.eager > 1e-9 ? { ...input, action: 'board' } : input;
   }
 
   /** Berdiri diam di peron berarti menunggu: waktu dipercepat tanpa harus mencari tombol. */

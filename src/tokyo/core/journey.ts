@@ -1,6 +1,6 @@
 import { CARS, type Point, type StationId, type Track } from '../types.ts';
 import { type City, type Delay, type Departure, type Way, callOf, goesOn, isTerminus, nextDeparture } from './city.ts';
-import { distance, findPath, follow, nearestIndex, slide } from './move.ts';
+import { distance, findPath, nearestIndex, walkFree, walkPath } from './move.ts';
 import { platformAt } from './plan.ts';
 import { ANY_PACE, type Leg, type Origin, findRoute } from './router.ts';
 import type { Trip } from './trips.ts';
@@ -22,7 +22,8 @@ export interface Ridden { readonly leg: Leg; readonly reachedPlatform: number; r
 export interface Mark { readonly time: number; readonly station: StationId }
 export interface Journey {
   readonly phase: 'station' | 'riding' | 'arrived' | 'lost';
-  readonly time: number; readonly real: number; readonly station: StationId; readonly pos: Point; readonly path: readonly Point[];
+  readonly time: number; readonly real: number; readonly station: StationId; readonly pos: Point; readonly vel: Point; readonly path: readonly Point[]; // vel: meter per detik nyata
+  readonly gait: number; // kecepatan penuh gerak terakhir (jalan atau lari): mengerem setelah lari memakai laju lari
   readonly stamina: number; readonly exhausted: boolean; readonly running: boolean; readonly moving: boolean; readonly waiting: boolean; readonly waitRate: number;
   readonly pace: 1 | 5; // kecepatan waktu di dalam kereta; 1 = real time
   readonly spirit: number; // tenaga lari tambahan dari minigame menunggu, 0..1
@@ -31,12 +32,13 @@ export interface Journey {
 }
 /** wait: percepat waktu (sekali lagi = lebih cepat). rest: kembali ke waktu normal. skip: di kereta, lompat ke menjelang stasiun berikutnya. */
 export interface Input { readonly move: Point; readonly run: boolean; readonly target?: Point; readonly action?: 'board' | 'alight' | 'wait' | 'rest' | 'skip'; readonly pace?: 1 | 5; readonly car?: 1 | -1; readonly cheer?: number }
+const STILL: Point = { x: 0, z: 0 };
 export const IDLE: Input = { move: { x: 0, z: 0 }, run: false };
 
 export function startJourney(city: City, trip: Trip): Journey {
   const plan = city.plan(trip.from), hall = plan.exitHall.barat;
   return {
-    phase: 'station', time: trip.start, real: 0, station: trip.from, pos: { x: plan.gates.barat + START_INSIDE, z: hall.z0 + 7.5 }, path: [], stamina: 1, exhausted: false, running: false, moving: false,
+    phase: 'station', time: trip.start, real: 0, station: trip.from, pos: { x: plan.gates.barat + START_INSIDE, z: hall.z0 + 7.5 }, vel: STILL, path: [], gait: WALK_SPEED, stamina: 1, exhausted: false, running: false, moving: false,
     waiting: false, waitRate: SCALE.wait, pace: 1, spirit: 0, ride: null, ridden: [], marks: [{ time: trip.start, station: trip.from }], platformSince: null, checked: trip.start,
   };
 }
@@ -129,7 +131,7 @@ function alight(city: City, trip: Trip, j: Journey, ride: Ride, call: Departure)
   const boarded = callOf(ride.way, ride.run, ride.boardIndex, trip.delay)!;
   const leg: Leg = { way: ride.way, run: ride.run, fromIndex: ride.boardIndex, toIndex: ride.index, from: boarded.station, to: call.station, dep: boarded.dep, arr: call.arr };
   return {
-    ...j, phase: 'station', station: call.station, pos: track.doors[ride.car * 3 + 1]!, path: [], ride: null, waiting: false, moving: false, running: false, platformSince: null,
+    ...j, phase: 'station', station: call.station, pos: track.doors[ride.car * 3 + 1]!, vel: STILL, path: [], ride: null, waiting: false, moving: false, running: false, platformSince: null,
     ridden: [...j.ridden, { leg, reachedPlatform: ride.boardedAt, car: ride.car }],
   };
 }
@@ -145,7 +147,7 @@ function act(city: City, trip: Trip, j: Journey, input: Input, dt: number): Jour
   const found = input.action === 'board' ? boardable(city, trip, j) : null;
   if (found) {
     const { train, car } = found;
-    return { ...j, phase: 'riding', path: [], waiting: false, moving: false, running: false, ride: { way: train.way, run: train.run, boardIndex: train.index, index: train.index, car, alight: false, boardedAt: j.platformSince ?? j.time } };
+    return { ...j, phase: 'riding', vel: STILL, path: [], waiting: false, moving: false, running: false, ride: { way: train.way, run: train.run, boardIndex: train.index, index: train.index, car, alight: false, boardedAt: j.platformSince ?? j.time } };
   }
   return walk(city, trip, j, input, dt);
 }
@@ -168,11 +170,11 @@ function walk(city: City, trip: Trip, j: Journey, input: Input, dt: number): Jou
   const running = input.run && moving && !j.exhausted;
   const effort = running ? dt / STAMINA_SECONDS : 0, spirit = Math.min(1, j.spirit + Math.max(0, input.cheer ?? 0)), spent = Math.min(spirit, effort);
   const stamina = running ? Math.max(0, j.stamina - (effort - spent)) : Math.min(1, j.stamina + dt / STAMINA_RECOVERY);
-  const reach = (running ? RUN_SPEED : WALK_SPEED) * dt;
-  const moved = manual ? { pos: slide(grid, j.pos, input.move.x * reach, input.move.z * reach), path } : follow(j.pos, path, reach);
+  const gait = running ? RUN_SPEED : moving ? WALK_SPEED : j.gait;
+  const moved = path.length ? walkPath(grid, j, path, gait, dt) : { ...walkFree(grid, j, manual ? { x: input.move.x * gait, z: input.move.z * gait } : STILL, gait, dt), path };
   const onPlatform = platformAt(city.plan(j.station), moved.pos) !== null;
   const next: Journey = {
-    ...j, ...moved, stamina, exhausted: stamina === 0 || (j.exhausted && stamina < 0.3), running, moving, waiting, waitRate: rate, spirit: spirit - spent,
+    ...j, ...moved, gait, stamina, exhausted: stamina === 0 || (j.exhausted && stamina < 0.3), running, moving, waiting, waitRate: rate, spirit: spirit - spent,
     platformSince: onPlatform ? j.platformSince ?? j.time : null,
   };
   return isOut(city, trip, next) ? { ...next, phase: 'arrived' } : next;
