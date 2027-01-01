@@ -1,7 +1,7 @@
-import type { Actions, PlayView } from './model.ts';
-import { clock, h, icon, keyed, setAttr, setIcon, setText, setVar, show, span } from './dom.ts';
-import type { IconName } from './dom.ts';
-import { inkOn } from './parts.ts';
+import type { Actions, PlayView, Step } from './model.ts';
+import { reducedMotion } from '../game/setelan.ts';
+import { clock, h, keyed, setAttr, setText, setVar, show } from './dom.ts';
+import { type ALAT, gambarAlat, gambarTanda, sisaWaktu, tandaUntuk } from './gambar.ts';
 import { createRide } from './ride.ts';
 
 export interface PlayScreen { readonly el: HTMLElement; readonly phoneButton: HTMLElement; readonly songSlot: HTMLElement; update(v: PlayView): void; }
@@ -9,104 +9,119 @@ export interface PlayScreen { readonly el: HTMLElement; readonly phoneButton: HT
 const NORMAL_SPEED = 5, LATE_SOON = 180;
 const WHERE = { aula: 'aula stasiun', peron: 'di peron', kereta: 'di kereta' } as const;
 
-function destination() {
-  const name = h('strong'), kanji = h('span', { lang: 'ja', 'aria-hidden': 'true' }), exit = h('small'), target = h('b'), margin = h('span', { class: 'kt-margin' }), deadline = h('p', { class: 'kt-deadline' });
-  const el = h('section', { class: 'kt-dest', 'aria-label': 'Tujuan' }, exit, h('p', { class: 'kt-dest-name' }, name, kanji), h('p', { class: 'kt-target' }, 'HP tiba ', target, margin), deadline);
+/** Karcis ringkas: jam, sisa waktu, dan tujuan. Tenaga dan tanda waktu dipercepat menggantung di bawahnya. */
+function ticket() {
+  const time = h('b'), margin = h('strong', { class: 'kt-margin' }), target = h('b'), name = h('strong'), kanji = h('span', { lang: 'ja', 'aria-hidden': 'true' }), deadline = h('p', { class: 'kt-deadline' });
+  const track = h('div', { class: 'kt-track', 'aria-hidden': 'true' }, h('i'), h('i'));
+  const meter = h('i', { role: 'meter', 'aria-label': 'Tenaga', 'aria-valuemin': 0, 'aria-valuemax': 100 }), energyText = h('span', { 'aria-hidden': 'true' });
+  const stamina = h('div', { class: 'kt-stamina' }, h('span', { 'aria-hidden': 'true' }, 'Tenaga'), meter, energyText), fast = h('p', { class: 'kt-fast' }, 'waktu dipercepat');
+  const dest = h('section', { class: 'kt-dest kt-panel', 'aria-label': 'Tujuan' }, h('p', { class: 'kt-clock', 'aria-label': 'Jam' }, time), h('p', { class: 'kt-target' }, margin, h('span', {}, 'Janji ', target)), track, h('p', { class: 'kt-dest-name' }, h('small', {}, 'ke'), name, kanji), deadline);
   return {
-    el,
+    el: h('div', { class: 'kt-tiket' }, dest, h('div', { class: 'kt-tabs' }, stamina, fast)),
     update(v: PlayView): void {
-      const left = v.target - v.time;
-      setText(exit, `Tujuan, pintu ${v.trip.exit}`); setText(name, v.trip.to.name); setText(kanji, v.trip.to.kanji); setText(target, clock(v.target));
-      setText(margin, left >= 0 ? `sisa ${span(left)}` : `lewat ${span(-left)}`);
+      const { trip } = v, left = trip.target - v.time, energy = Math.round(Math.min(1, Math.max(0, v.stamina)) * 100);
+      setText(time, clock(v.time)); setText(name, trip.to.name); setText(kanji, trip.to.kanji); setText(target, clock(trip.target));
+      setText(margin, sisaWaktu(left));
       setAttr(margin, 'data-state', left < 0 ? 'lewat' : left < LATE_SOON ? 'mepet' : null);
-      show(deadline, v.trip.deadline !== null);
-      if (v.trip.deadline !== null) setText(deadline, `Paling telat berangkat ${clock(v.trip.deadline)}`);
+      setVar(track, '--lewat', Math.min(1, Math.max(0, (v.time - trip.start) / (trip.target - trip.start))).toFixed(2));
+      show(deadline, trip.deadline !== null);
+      if (trip.deadline !== null) setText(deadline, `Paling telat berangkat ${clock(trip.deadline)}`);
+      show(stamina, v.riding === null && (energy < 100 || v.exhausted));
+      setVar(meter, '--isi', `${energy}%`);
+      setAttr(meter, 'aria-valuenow', String(energy));
+      setAttr(stamina, 'data-tired', v.exhausted ? '' : null);
+      setText(energyText, v.exhausted ? 'Ngos-ngosan' : `${energy}%`);
+      show(fast, v.speed > NORMAL_SPEED);
     },
   };
 }
 
-function stepSign() {
-  const mark = h('span', { class: 'kt-badge' }), text = h('strong'), detail = h('span');
-  const el = h('section', { class: 'kt-step', 'aria-live': 'polite', 'aria-atomic': 'true' }, mark, h('p', {}, text, detail));
-  return {
-    el,
-    update({ step }: PlayView): void {
-      const color = step.color ?? '#101a38';
-      show(mark, step.letter !== null);
-      setText(mark, step.letter ?? '');
-      setVar(el, '--line', color);
-      setVar(el, '--on-line', inkOn(color));
-      setText(text, step.text);
-      setText(detail, step.detail);
-    },
-  };
+/** Petunjuk baru: pintu di jendela menutup lalu membuka, tulisannya masuk dari bawah. */
+function turnOver(window: HTMLElement, words: HTMLElement): void {
+  if (reducedMotion()) return;
+  for (const pseudoElement of ['::before', '::after']) window.animate({ scale: ['0 1', '1 1', '1 1', '0 1'], offset: [0, 0.4, 0.6, 1] }, { duration: 260, pseudoElement });
+  words.animate({ translate: ['0 14px', '0 0'], opacity: [0, 1] }, { duration: 260, easing: 'cubic-bezier(.3, .8, .3, 1)' });
 }
 
-function sideBlocks() {
-  const rivals = h('ul', { class: 'kt-rivals', 'aria-label': 'Lawan' }), putRivals = keyed(rivals);
-  const placeName = h('strong'), placeKanji = h('span', { lang: 'ja' }), where = h('small'), place = h('p', { class: 'kt-place' }, placeName, placeKanji, where);
+function guidePanel() {
+  const mark = h('span', { class: 'kt-badge' }), text = h('strong'), detail = h('span'), window = h('div', { class: 'kt-jendela', 'aria-hidden': 'true' }), words = h('div', {}, text, h('p', {}, mark, detail)), putSign = keyed(window);
+  const step = h('section', { class: 'kt-step kt-panel', 'aria-atomic': 'true', hidden: true }, window, words);
+  const placeKanji = h('b', { lang: 'ja' }), placeName = h('strong'), where = h('small'), place = h('p', { class: 'kt-place' }, placeKanji, placeName, where);
+  let last: Step['text'] | null = null;
   return {
-    rivals, place,
+    el: h('div', { class: 'kt-guide' }, h('div', { 'aria-live': 'polite' }, step), place),
     update(v: PlayView): void {
-      show(rivals, v.rivals.length > 0);
-      putRivals(JSON.stringify(v.rivals), () => v.rivals.map((r) => h('li', { '--line': r.color }, h('b', {}, r.label), h('span', {}, r.stationName), h('small', {}, r.status))));
+      const { step: now } = v;
+      show(step, now !== null);
       show(place, !v.riding);
       setText(placeName, v.place); setText(placeKanji, v.placeKanji); setText(where, WHERE[v.where]);
+      if (now && now.text !== last) turnOver(window, words);
+      last = now?.text ?? null;
+      if (!now) return;
+      const sign = tandaUntuk(v);
+      putSign(sign, () => [gambarTanda(sign)]);
+      show(mark, now.letter !== null);
+      setText(mark, now.letter ?? '');
+      setVar(step, '--line', now.color ?? 'var(--tinta)');
+      setText(text, now.text);
+      setText(detail, now.detail);
+    },
+  };
+}
+
+function infoBlock() {
+  const notice = h('p', { class: 'kt-notice', role: 'alert', hidden: true }), rivals = h('ul', { class: 'kt-rivals', 'aria-label': 'Lawan' }), putRivals = keyed(rivals);
+  return {
+    el: h('div', { class: 'kt-info' }, notice, rivals),
+    update(v: PlayView): void {
+      show(notice, v.notice !== null);
+      if (v.notice !== null) setText(notice, v.notice);
+      show(rivals, v.rivals.length > 0);
+      putRivals(JSON.stringify(v.rivals), () => v.rivals.map((r) => h('li', { '--line': r.color }, h('b', {}, r.label), h('span', {}, r.status))));
     },
   };
 }
 
 function toolbar(actions: Actions) {
-  const tool = (glyph: IconName, name: string, key: string | null, run: () => void) => h('button', { type: 'button', class: 'kt-tool', 'aria-label': name, title: key ? `${name} (${key})` : name, click: run }, icon(glyph), key && h('kbd', {}, key));
-  const phone = tool('hp', 'Buka HP', 'M', () => actions.openPhone(true)), top = tool('atas', 'Lihat dari atas', 'V', () => actions.toggleTop()), sound = tool('suara', 'Matikan suara', null, () => actions.mute());
+  const tool = (glyph: keyof typeof ALAT, name: string, key: string | null, run: () => void, labelled = false) => {
+    const face = h('span', { class: 'kt-face' }, gambarAlat(glyph));
+    return { face, button: h('button', { type: 'button', class: 'kt-tool', 'aria-label': name, title: key ? `${name} (${key})` : name, click: run }, (key || labelled) && h('span', { class: 'kt-label', 'aria-hidden': 'true' }, key && h('kbd', {}, key), labelled && name), face) };
+  };
+  const phone = tool('hp', 'Buka HP', 'M', () => actions.openPhone(true), true), top = tool('atas', 'Lihat dari atas', 'V', () => actions.toggleTop(), true), sound = tool('suara', 'Matikan suara', null, () => actions.mute()), pause = tool('jeda', 'Jeda', 'Esc', () => actions.pause());
+  const putSound = keyed(sound.face);
   return {
-    phone, el: h('div', { class: 'kt-tools' }, phone, top, sound),
+    phone: phone.button, el: h('div', { class: 'kt-tools' }, h('div', { class: 'kt-look' }, phone.button, top.button), h('div', { class: 'kt-system' }, sound.button, pause.button)),
     update(v: PlayView): void {
-      setAttr(top, 'aria-pressed', String(v.topView));
-      setAttr(sound, 'aria-label', v.muted ? 'Nyalakan suara' : 'Matikan suara');
-      setIcon(sound, v.muted ? 'bisu' : 'suara');
+      const name = v.muted ? 'Nyalakan suara' : 'Matikan suara';
+      setAttr(top.button, 'aria-pressed', String(v.topView));
+      setAttr(sound.button, 'aria-label', name); setAttr(sound.button, 'title', name);
+      putSound(name, () => [gambarAlat(v.muted ? 'bisu' : 'suara')]);
     },
   };
 }
 
 function actionBar(actions: Actions) {
-  const label = h('span'), main = h('button', { type: 'button', class: 'kt-go kt-primary', click: () => actions.primary() }, h('kbd', {}, 'E'), label);
-  const wait = h('button', { type: 'button', class: 'kt-plain', click: () => actions.wait() }), help = h('button', { type: 'button', class: 'kt-plain', click: () => actions.help() }, 'Bantu cari peron'), rest = h('button', { type: 'button', class: 'kt-plain', click: () => actions.rest() }, 'Waktu normal');
-  const stamina = h('div', { class: 'kt-stamina', role: 'meter', 'aria-label': 'Tenaga', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i')), tired = h('span'), bonus = h('b'), spirit = h('span', { class: 'kt-spirit' });
-  stamina.append(spirit, bonus, tired);
+  const label = h('span'), main = h('button', { type: 'button', class: 'kt-primary', click: () => actions.primary() }, h('kbd', {}, 'E'), label);
+  const wait = h('button', { type: 'button', class: 'kt-tombol', click: () => actions.wait() }), rest = h('button', { type: 'button', class: 'kt-tombol', click: () => actions.rest() }, 'Waktu normal');
+  const spirit = h('p', { class: 'kt-spirit' });
   return {
-    el: h('div', { class: 'kt-actions' }, stamina, help, rest, wait, main),
+    el: h('div', { class: 'kt-actions' }, spirit, rest, wait, main),
     update(v: PlayView): void {
-      const cheer = v.spirit > 0 || v.where === 'peron'; // di peron selalu tampil, supaya panel melodi tidak meloncat
-      const energy = Math.min(1, Math.max(0, v.stamina));
       show(main, v.primary !== null);
       if (v.primary !== null) setText(label, v.primary);
       show(wait, v.canWait || v.waiting);
-      show(help, v.where !== 'kereta' && !v.help);
       show(rest, v.waiting);
       setText(wait, v.waiting ? 'Percepat' : 'Tunggu');
-      show(stamina, !v.riding && (energy < 0.995 || v.exhausted || cheer));
-      show(spirit, cheer); show(bonus, cheer);
-      setVar(spirit, '--spirit', v.spirit.toFixed(2));
-      setText(bonus, `Semangat +${Math.round(v.spirit * 100)}%`);
-      setVar(stamina, '--fill', energy.toFixed(2));
-      setAttr(stamina, 'aria-valuenow', String(Math.round(energy * 100)));
-      setAttr(stamina, 'data-tired', v.exhausted ? '' : null);
-      setText(tired, v.exhausted ? 'Ngos-ngosan' : '');
+      show(spirit, v.spirit > 0);
+      setVar(spirit, '--isi', `${Math.round(v.spirit * 100)}%`);
+      setText(spirit, `Semangat +${Math.round(v.spirit * 100)}%`);
     },
   };
 }
 
-export function createPlay(actions: Actions): PlayScreen {
-  const dest = destination(), step = stepSign(), side = sideBlocks(), tools = toolbar(actions), bar = actionBar(actions), ride = createRide(actions);
-  const time = h('b'), fast = h('small', {}, 'waktu dipercepat'), notice = h('p', { class: 'kt-notice', role: 'alert', hidden: true });
-  const songSlot = h('div', { class: 'kt-song-slot' });
-  const el = h('div', { class: 'kt-play' }, dest.el, h('div', { class: 'kt-center' }, step.el, notice), h('p', { class: 'kt-clock', 'aria-label': 'Jam' }, time, fast), tools.el, side.place, side.rivals,
-    h('div', { class: 'kt-bottom' }, songSlot, ride.el, bar.el));
-  // Klik mouse tidak mencuri fokus, supaya Spasi/Enter setelahnya tetap milik game.
-  el.addEventListener('mousedown', (e) => e.preventDefault());
-  // Browser hanya membuat "klik" dari jari pertama. Saat jempol kiri menahan analog, tombol dipencet jari kedua.
-  // Panel melodi tidak ikut: ia sudah mendengar pointerdown, jadi klik buatan akan menghitungnya dua kali.
+/** Browser hanya membuat "klik" dari jari pertama. Saat jempol kiri menahan analog, tombol dipencet jari kedua.
+ *  Panel melodi tidak ikut: ia sudah mendengar pointerdown, jadi klik buatan akan menghitungnya dua kali. */
+function secondFinger(el: HTMLElement): void {
   let pressed: { id: number; button: HTMLButtonElement } | null = null;
   const buttonAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLButtonElement>('button:not(.kt-song)') : null);
   el.addEventListener('pointerdown', (e) => { const button = buttonAt(e.target); if (e.pointerType === 'touch' && !e.isPrimary && button) pressed = { id: e.pointerId, button }; });
@@ -117,14 +132,20 @@ export function createPlay(actions: Actions): PlayScreen {
     pressed = null;
     if (buttonAt(document.elementFromPoint(e.clientX, e.clientY)) === button) button.click();
   });
+}
+
+export function createPlay(actions: Actions): PlayScreen {
+  const trip = ticket(), guide = guidePanel(), info = infoBlock(), tools = toolbar(actions), bar = actionBar(actions), ride = createRide(actions);
+  const songSlot = h('div', { class: 'kt-song-slot' });
+  const el = h('div', { class: 'kt-play kt-skala' }, guide.el, trip.el, tools.el, info.el, h('div', { class: 'kt-bottom' }, songSlot, ride.el), bar.el);
+  // Klik mouse tidak mencuri fokus, supaya Spasi/Enter setelahnya tetap milik game.
+  el.addEventListener('mousedown', (e) => e.preventDefault());
+  secondFinger(el);
   return {
     el, phoneButton: tools.phone, songSlot,
     update(v) {
-      dest.update(v); step.update(v); side.update(v); tools.update(v); bar.update(v); ride.update(v.riding, v.pace);
-      setText(time, clock(v.time));
-      setAttr(fast, 'data-on', v.speed > NORMAL_SPEED ? '' : null);
-      show(notice, v.notice !== null);
-      if (v.notice !== null) setText(notice, v.notice);
+      for (const part of [trip, guide, info, tools, bar]) part.update(v);
+      ride.update(v.riding, v.pace);
       setAttr(el, 'data-riding', v.riding ? '' : null);
     },
   };

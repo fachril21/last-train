@@ -3,31 +3,34 @@ import type { StationId } from '../types.ts';
 import { formatClock } from '../../core/time.ts';
 import { type Challenge, encodeChallenge } from '../core/challenge.ts';
 import { type City, callOf, isTerminus, nextDeparture } from '../core/city.ts';
-import { APPROACH, type Input, type Journey, boardable, canWait, currentCall, facingTrack, goalAt, nearestCar, startJourney, step, trainAt } from '../core/journey.ts';
+import { APPROACH, type Input, type Journey, boardable, canWait, currentCall, facingTrack, goalAt, nearStaff, nearestCar, originOf, startJourney, step, trainAt } from '../core/journey.ts';
 import { type Leg, type Route, findRoute, BEST_PACE } from '../core/router.ts';
 import { RASA } from '../core/rasa.ts';
 import { withClosure } from '../core/tutup.ts';
 import { lossesOf } from '../core/summary.ts';
-import { type Trip, type TripMode, createTrip, dailySeed } from '../core/trips.ts';
-import type { Mode, ResultView, RouteView } from '../ui/model.ts';
+import { type Level, type Trip, type TripMode, createTrip, dailySeed, levelFor } from '../core/trips.ts';
+import type { Mode, ResultView, Verdict } from '../ui/model.ts';
 import { platformAt } from '../core/plan.ts';
-import { askPhone, guideOf } from './guide.ts';
+import { lessonOf } from './ajar.ts';
+import { type Guide, isUseful, NO_GUIDE, announcedDelay, guideOf } from './guide.ts';
 import { type GhostSample, readGhost, readProgress, saveGhost, saveProgress } from './storage.ts';
-import { type Opponent, legView, learnKey, marksOf, routeViews, tripCard } from './views.ts';
+import { type Opponent, legView, learnKey, tripCard, whereOf } from './views.ts';
 
 export type Signal = 'naik' | 'turun' | 'pintu' | 'berangkat' | 'menjelang' | 'masuk' | 'gangguan' | 'gerbang' | 'kalah';
 const STILL_SECONDS = 2, // cukup untuk membaca papan tanpa kehilangan waktu
   SAMPLE_REAL = 0.35, DEPART_CHIME = 14, NEXT_STOP = 26; // detik game sebelum tiba, saat stasiun berikutnya disebut
-const PHONE_COLOR = '#f08a24', GHOST_COLOR = '#53d3e6', FRIEND_COLOR = '#e0568a';
+const CLOSE_CALL = 180; // detik: sampai kurang dari ini sebelum janji berarti mepet
+const TITLES: Readonly<Record<Verdict, string>> = { tepat: 'Sampai! Masih sempat ngopi.', mepet: 'Nyaris! Untung masih keburu.', telat: 'Sampai, tapi udah ditungguin.', kehabisan: 'Keretanya habis. Malam ini nginep di luar.' };
+const GHOST_COLOR = '#53d3e6', FRIEND_COLOR = '#e0568a';
 
-/** Satu perjalanan dari memilih rute sampai hasil. Tidak tahu apa-apa soal DOM atau three.js. */
+/** Satu perjalanan dari berangkat sampai hasil. Tidak tahu apa-apa soal DOM atau three.js. */
 export class Session {
   journey: Journey;
-  legs: readonly Leg[] = [];
-  routes: readonly Route[] = [];
+  hint: readonly Leg[] | null = null; // jawaban petugas; hilang saat naik kereta
   readonly opponents: readonly Opponent[];
   readonly ghost: readonly GhostSample[];
   started = false;
+  readonly teaches: boolean; // perjalanan pertama; dibaca sekali supaya tidak hilang di tengah jalan
   readonly stamps: StationId[] = []; // stempel baru di perjalanan ini
   private still = 0;
   private justArrived = false; // masih di peron tempat turun: diam di sini berarti mencari arah, bukan menunggu
@@ -36,44 +39,39 @@ export class Session {
   private samples: GhostSample[] = [];
   private lastSample = -1;
   private learned: string[] = [];
+  private answered: { readonly at: string; readonly legs: readonly Leg[] } = { at: '', legs: [] };
 
   readonly city: City; // stasiun seperti yang dijalani pemain, termasuk tangga yang ditutup
 
-  constructor(private readonly known: City, readonly trip: Trip, readonly mode: Mode, readonly challenge: Challenge | null) {
+  constructor(known: City, readonly trip: Trip, readonly mode: Mode, readonly challenge: Challenge | null) {
     const city = this.city = withClosure(known, trip.closure);
     this.journey = startJourney(city, trip);
+    this.teaches = mode === 'perjalanan' && trip.level === 1 && readProgress().trips === 0;
     this.ghost = readGhost(this.key).filter((s) => city.stations.has(s[1])); // simpanan lama bisa menyebut stasiun yang sudah tidak ada
-    this.replan();
-    const phone = this.routes[0]!;
     this.opponents = [
-      { id: 'hp', label: 'Perkiraan HP', color: PHONE_COLOR, marks: marksOf(trip, phone), arrive: trip.target },
       ...(challenge ? [{ id: 'teman', label: 'Teman', color: FRIEND_COLOR, marks: challenge.marks, arrive: challenge.arrive }] : []),
       ...(this.ghost.length ? [{ id: 'bayangan', label: 'Lu sebelumnya', color: GHOST_COLOR, marks: ghostMarks(this.ghost), arrive: this.ghost.at(-1)![0] }] : []),
     ];
   }
 
-  static create(city: City, mode: Mode, seed: number, challenge: Challenge | null): Session {
+  static create(city: City, mode: Mode, seed: number, challenge: Challenge | null, level?: Level): Session {
     const tripMode: TripMode = challenge?.mode ?? (mode === 'tantangan' ? 'perjalanan' : mode);
-    return new Session(city, createTrip(city, tripMode, seed), mode, challenge);
+    const { trips, wins } = readProgress();
+    return new Session(city, createTrip(city, tripMode, seed, level ?? challenge?.level ?? (mode === 'perjalanan' ? levelFor(trips, wins) : 3)), mode, challenge);
   }
   static seedFor(mode: Mode, now: Date): number { return mode === 'harian' ? dailySeed(now) : now.getTime() >>> 0; }
 
-  get key(): string { return `${this.trip.mode}-${this.trip.seed}`; }
+  get key(): string { return `${this.trip.mode}-${this.trip.level}-${this.trip.seed}`; }
   /** Beda untuk tiap perjalanan; dipakai suara. */
   get soundSeed(): number { return hash(this.key); }
 
-  replan(): void { this.routes = askPhone(this.known, this.trip, this.journey); }
-  routeCards(): RouteView[] { return routeViews(this.city, this.trip, this.journey.time, this.routes); }
-  choose(id: string): boolean {
-    const route = this.routes[Number(id)];
-    if (!route) return false;
-    this.legs = route.legs;
-    this.started = true;
-    return true;
+  depart(): void { this.started = true; }
+  /** Yang boleh dilihat pemain: jawaban petugas, atau pelajaran di perjalanan pertama. Selain itu kosong. */
+  guide(): Guide {
+    const { city, trip, journey: j } = this;
+    if (this.hint) return guideOf(city, trip, j, this.hint);
+    return this.teaches ? { ...NO_GUIDE, step: lessonOf(trip, j, whereOf(city, j)) } : NO_GUIDE;
   }
-  /** Petunjuk peron lengkap: selalu di perjalanan pertama, sesudah itu hanya kalau diminta. */
-  help = readProgress().trips === 0;
-  guide() { return guideOf(this.city, this.trip, this.journey, this.legs, this.help); }
   notice(): string | null {
     const { delay } = this.trip;
     if (!delay || this.journey.time < delay.from) return null;
@@ -82,8 +80,13 @@ export class Session {
 
   /** reading: HP terbuka. Waktu tidak pernah dipercepat selama pemain membaca. */
   advance(input: Input, dt: number, reading = false): Signal[] {
-    const before = this.journey, after = step(this.city, this.trip, before, this.autoWait(this.remember(input, dt, reading), dt, reading), dt);
+    const before = this.journey, asks = input.action === 'ask' && !isUseful(this.guide()) && nearStaff(this.city, before);
+    const { action, ...rest } = input, wish: Input = action && (action !== 'ask' || asks) ? { ...rest, action } : rest;
+    const after = step(this.city, this.trip, before, this.autoWait(this.remember(wish, dt, reading), dt, reading), dt);
     this.journey = after;
+    const { delay } = this.trip, stale = delay !== null && before.time < delay.from && after.time >= delay.from && this.hint?.some((l) => l.way.service.line.id === delay.lineId); // kabar baru membuat jawaban lama tidak berlaku
+    if (asks) this.hint = this.bestFromHere()?.legs ?? [];
+    else if (after.ride || stale) this.hint = null;
     this.sample(after);
     return this.signals(before, after);
   }
@@ -161,7 +164,7 @@ export class Session {
     const last = j.ridden.at(-1)!, key = learnKey(j.station, last.leg.way.service.id), p = readProgress();
     if (p.learned.includes(key)) return;
     saveProgress({ ...p, learned: [...p.learned, key] });
-    const car = nearestCar(this.city, j.station, last.leg.way.service.id, goalAt(this.city, this.trip, this.legs, j.station))!;
+    const car = nearestCar(this.city, j.station, last.leg.way.service.id, goalAt(this.city, this.trip, [], j.station))!;
     this.learned.push(`Di ${this.name(j.station)}, tangga ${last.leg.way.service.line.name} dekat gerbong ${car + 1}`);
   }
 
@@ -169,36 +172,48 @@ export class Session {
   canBoard(): boolean { return boardable(this.city, this.trip, this.journey) !== null; }
 
   finish(today: string): ResultView {
-    const { journey: j, trip, city } = this, lost = j.phase === 'lost', won = !lost && j.time < trip.target, p = readProgress();
+    const { journey: j, trip, city } = this, lost = j.phase === 'lost', won = !lost && j.time <= trip.target, p = readProgress();
+    const verdict: Verdict = lost ? 'kehabisan' : !won ? 'telat' : trip.target - j.time < CLOSE_CALL ? 'mepet' : 'tepat';
+    const firstDaily = this.mode === 'harian' && dayOf(trip.seed) === today && p.daily !== today; // rute kemarin bisa selesai lewat tengah malam
     const visited = [...new Set([...p.visited, ...j.marks.map((m) => m.station)])];
-    saveProgress({ ...p, visited, trips: p.trips + 1, wins: p.wins + (won ? 1 : 0), daily: this.mode === 'harian' ? today : p.daily });
+    saveProgress({ ...p, visited, trips: p.trips + 1, wins: p.wins + (won ? 1 : 0), ...(firstDaily ? { daily: today, dailyVerdict: verdict } : {}) });
     if (!lost) saveGhost(this.key, this.samples);
-    const diff = Math.abs(Math.round((trip.target - j.time) / 60)), friend = this.challenge;
-    const versus = friend && !lost ? (j.time < friend.arrive ? ' Temanmu juga kalah.' : ' Tapi temanmu lebih cepat.') : '';
+    const diff = Math.round(Math.abs(trip.target - j.time) / 60), friend = this.challenge;
     return {
-      trip: tripCard(city, trip, this.mode), won, lost,
-      title: lost ? 'Kereta terakhir sudah lewat' : won ? 'Lebih cepat dari HP!' : diff === 0 ? 'Seri tipis' : 'HP masih lebih cepat',
-      summary: (lost ? `Dari ${this.name(j.station)}, sudah tidak ada kereta ke ${this.name(trip.to)}. Malam ini menginap di luar.` : `Sampai ${this.name(trip.to)} jam ${formatClock(j.time)}, ${diff === 0 ? 'beda kurang dari semenit' : `${diff} menit ${won ? 'lebih cepat' : 'lebih lambat'}`}.`) + versus,
+      trip: tripCard(city, trip, this.mode), won, lost, verdict,
+      friend: !friend || lost ? null : j.time < friend.arrive ? 'lebih lambat' : 'lebih cepat',
+      title: TITLES[verdict],
+      summary: lost ? `Dari ${this.name(j.station)}, sudah tidak ada kereta ke ${this.name(trip.to)}.` : `Sampai ${this.name(trip.to)} jam ${formatClock(j.time)}, ${won ? (diff ? `${diff} menit sebelum janji` : 'pas di jam janji') : lateBy(diff)}.`,
       arrive: j.time, target: trip.target, best: trip.best.arrive, mine: j.ridden.map((r) => legView(city, r.leg)), bestLegs: trip.best.legs.map((l) => legView(city, l)), losses: lossesOf(city, trip, j),
-      shareText: this.shareText(won, lost), challengeCode: lost ? '' : encodeChallenge(city, { mode: trip.mode, seed: trip.seed, marks: j.marks, arrive: j.time }),
+      shareText: this.shareText(verdict, diff), challengeCode: lost ? '' : encodeChallenge(city, { mode: trip.mode, seed: trip.seed, level: trip.level, marks: j.marks, arrive: j.time }),
       visited: visited.length, totalStations: city.stations.size, learned: this.learned,
-      stamps: { total: readProgress().stamps.length, fresh: this.stamps.map((id) => { const s = city.stations.get(id)!; return { name: s.name, kanji: s.kanji }; }) },
+      stamps: { total: readProgress().stamps.length, fresh: this.stamps.map((id) => city.stations.get(id)!) },
     };
   }
 
-  private shareText(won: boolean, lost: boolean): string {
-    const { trip, journey: j } = this, strip = j.ridden.map((r) => r.leg.way.service.line.letter).join(' → ');
+  private shareText(verdict: Verdict, diff: number): string {
+    const { trip, journey: j } = this;
     const title = this.mode === 'harian' ? `Kereta Terakhir, ${trip.seed % 100}/${Math.floor(trip.seed / 100) % 100}` : 'Kereta Terakhir';
-    const end = lost ? 'Ketinggalan kereta terakhir' : `${Math.round((j.time - trip.start) / 60)} menit, ${won ? 'ngalahin' : 'kalah sama'} HP`;
-    return `${title}\n${this.name(trip.from)} → ${this.name(trip.to)}\n${strip || 'Belum naik kereta'}\n${end}`;
+    const end = verdict === 'kehabisan' ? 'Ketinggalan kereta terakhir' : `${Math.round((j.time - trip.start) / 60)} menit, ${verdict === 'tepat' ? 'tepat waktu' : verdict === 'mepet' ? 'mepet' : lateBy(diff)}`;
+    return `${title}\n${this.name(trip.from)} → ${this.name(trip.to)}\n${end}`;
   }
 
-  /** Rute terbaik dari posisi sekarang, untuk uji otomatis. */
+  /** Rute terbaik dari tempat pemain berdiri, menurut gangguan yang sudah diumumkan dan tangga yang ditutup. */
   bestFromHere(): Route | null {
-    return findRoute(this.city, { origins: [{ at: { station: this.journey.station, time: this.journey.time, serviceId: null }, legs: [] }], to: this.trip.to, exit: this.trip.exit, pace: BEST_PACE, delay: this.trip.delay });
+    const { city, trip, journey: j } = this;
+    return findRoute(city, { origins: [{ at: originOf(city, j), legs: [] }], to: trip.to, exit: trip.exit, pace: BEST_PACE, delay: announcedDelay(trip, j.time) });
+  }
+  /** Jawaban lengkap, hanya untuk uji otomatis. Dihitung sekali tiap stasiun; di kereta memakai rute terakhir. */
+  answer(): Guide {
+    const j = this.journey, at = `${j.station}#${j.ridden.length}`;
+    if (!j.ride && at !== this.answered.at) this.answered = { at, legs: this.bestFromHere()?.legs ?? [] };
+    return guideOf(this.city, this.trip, j, this.answered.legs);
   }
 }
 
+const lateBy = (minutes: number) => (minutes ? `telat ${minutes} menit` : 'telat kurang dari semenit');
+/** Tanggal rute harian, bentuknya sama dengan today() di main.ts. */
+const dayOf = (seed: number) => `${Math.floor(seed / 10000)}-${Math.floor(seed / 100) % 100}-${seed % 100}`;
 const round = (v: number) => Math.round(v * 10) / 10;
 function ghostMarks(samples: readonly GhostSample[]) {
   return samples.filter((s, i) => i === 0 || s[1] !== samples[i - 1]![1]).map((s) => ({ time: s[0], station: s[1] }));

@@ -13,13 +13,13 @@ import { Tabrakan } from './tabrakan.ts';
 import { type Contoh, type Kamera, riak } from './ukuran.ts';
 
 /** Yang dibuka main.ts di mode ?debug. */
-interface Game { readonly session: Session | null; readonly screen: string; readonly renderer: THREE.WebGLRenderer; readonly stage: Stage; readonly city: City; choose(id: string): void; queue(next: { readonly action: 'board' }): void }
+interface Game { readonly session: Session | null; readonly screen: string; readonly renderer: THREE.WebGLRenderer; readonly stage: Stage; readonly city: City; choose(): void; queue(next: { readonly action: 'board' }): void }
 
-const SEED = '7', PAGI = 8.2 * 3600, MALAM = 22 * 3600; // seed 7: tanpa kereta terlambat, tanpa tangga ditutup, tujuannya bukan stasiun uji
+const SEED = '7', PAGI = 8.2 * 3600, MALAM = 22 * 3600; // seed 7 tingkat 1: tanpa kereta terlambat, tanpa tangga ditutup, tujuannya bukan stasiun uji
 const FPS = [[30, '30'], [60, '60'], [120, '120'], [155, '155'], [0, 'Tanpa batas']] as const, SIMPAN_MS = 3000, PANEL_MS = 100, PANDANG_MS = 500, PINTU = 1.2, PANDANG_ISI = 20;
 
 const alamat = new URL(location.href);
-alamat.searchParams.set('debug', ''); alamat.searchParams.set('seed', SEED);
+alamat.searchParams.set('debug', ''); alamat.searchParams.set('seed', SEED); alamat.searchParams.set('level', '1');
 history.replaceState(null, '', alamat);
 // Kemajuan pemain yang asli di browser ini tidak boleh tertimpa oleh uji coba.
 const tulis = Storage.prototype.setItem;
@@ -29,7 +29,7 @@ window.addEventListener('keydown', (e) => { if (e.code === 'KeyM') e.stopImmedia
 await import('../../src/tokyo/game/main.ts');
 const kt = (window as unknown as { kt: Game }).kt, canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 document.querySelector<HTMLButtonElement>('.kt-mode')!.click();
-kt.choose('0');
+kt.choose();
 kt.renderer.setPixelRatio = () => {}; // batas 30 fps jangan dikira perangkat lambat lalu gambarnya diburamkan
 
 const penglihatan = new Penglihatan(kt.renderer), pandang: { t: number; ok: boolean }[] = [];

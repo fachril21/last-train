@@ -1,4 +1,4 @@
-import { CARS, type Point, type StationId, type Track } from '../types.ts';
+import { CARS, type ExitSide, type Point, type StationId, type Track } from '../types.ts';
 import { type City, type Delay, type Departure, type Way, callOf, goesOn, isTerminus, nextDeparture } from './city.ts';
 import { distance, findPath, nearestIndex, walkFree, walkPath } from './move.ts';
 import { platformAt } from './plan.ts';
@@ -13,6 +13,7 @@ const START_INSIDE = 7; // cukup jauh dari gerbang supaya kamera tidak terhalang
 export const DOOR_RANGE = 1.5, APPROACH = 45; // detik game kereta terlihat dari peron sebelum dan sesudah berhenti
 export const SKIP_LEAD = 12; // lompat berhenti sekian detik sebelum pintu terbuka, jadi pengeremannya tetap terlihat
 export const SCALE = { normal: 5, wait: 14, waitMax: 30, skip: 80 } as const;
+export const ASK_SECONDS = 180, ASK_RANGE = 2.2; // bertanya ke petugas: detik game yang hilang, meter dari tepi loketnya
 const LATE_NIGHT = 23 * 3600; // sebelum ini selalu masih ada kereta
 const HOPELESS_CHECK = 30; // detik game antar-pemeriksaan "masih bisa pulang?"
 
@@ -30,8 +31,8 @@ export interface Journey {
   readonly ride: Ride | null; readonly ridden: readonly Ridden[]; readonly marks: readonly Mark[];
   readonly platformSince: number | null; readonly checked: number;
 }
-/** wait: percepat waktu (sekali lagi = lebih cepat). rest: kembali ke waktu normal. skip: di kereta, lompat ke menjelang stasiun berikutnya. */
-export interface Input { readonly move: Point; readonly run: boolean; readonly target?: Point; readonly action?: 'board' | 'alight' | 'wait' | 'rest' | 'skip'; readonly pace?: 1 | 5; readonly car?: 1 | -1; readonly cheer?: number }
+/** wait: percepat waktu (sekali lagi = lebih cepat). rest: kembali ke waktu normal. skip: di kereta, lompat ke menjelang stasiun berikutnya. ask: bertanya ke petugas, hanya di dekat loketnya. */
+export interface Input { readonly move: Point; readonly run: boolean; readonly target?: Point; readonly action?: 'board' | 'alight' | 'wait' | 'rest' | 'skip' | 'ask'; readonly pace?: 1 | 5; readonly car?: 1 | -1; readonly cheer?: number }
 const STILL: Point = { x: 0, z: 0 };
 export const IDLE: Input = { move: { x: 0, z: 0 }, run: false };
 
@@ -149,7 +150,13 @@ function act(city: City, trip: Trip, j: Journey, input: Input, dt: number): Jour
     const { train, car } = found;
     return { ...j, phase: 'riding', vel: STILL, path: [], waiting: false, moving: false, running: false, ride: { way: train.way, run: train.run, boardIndex: train.index, index: train.index, car, alight: false, boardedAt: j.platformSince ?? j.time } };
   }
-  return walk(city, trip, j, input, dt);
+  return walk(city, trip, input.action === 'ask' && nearStaff(city, j) ? { ...j, time: j.time + ASK_SECONDS } : j, input, dt);
+}
+
+/** Cukup dekat dengan loket petugas untuk bertanya. */
+export function nearStaff(city: City, { phase, station, pos }: Journey): boolean {
+  return phase === 'station' && city.plan(station).props.some(({ kind, y, rect: r }) => kind === 'petugas' && y === 0
+    && Math.hypot(Math.max(r.x0 - pos.x, 0, pos.x - r.x1), Math.max(r.z0 - pos.z, 0, pos.z - r.z1)) <= ASK_RANGE);
 }
 
 export function originOf(city: City, j: Journey): Origin {
@@ -177,15 +184,13 @@ function walk(city: City, trip: Trip, j: Journey, input: Input, dt: number): Jou
     ...j, ...moved, gait, stamina, exhausted: stamina === 0 || (j.exhausted && stamina < 0.3), running, moving, waiting, waitRate: rate, spirit: spirit - spent,
     platformSince: onPlatform ? j.platformSince ?? j.time : null,
   };
-  return isOut(city, trip, next) ? { ...next, phase: 'arrived' } : next;
+  return next.station === trip.to && gateOf(city, next) ? { ...next, phase: 'arrived' } : next;
 }
 
-/** Sampai = melewati gerbang tiket di pintu keluar yang benar. */
-function isOut(city: City, trip: Trip, j: Journey): boolean {
-  if (j.station !== trip.to) return false;
-  const { gates, exitHall } = city.plan(j.station), { z0, z1 } = exitHall[trip.exit];
-  if (j.pos.z < z0 || j.pos.z > z1) return false;
-  return trip.exit === 'barat' ? j.pos.x < gates.barat : j.pos.x > gates.timur + 1;
+/** Gerbang tiket yang sudah dilewati pemain. Di stasiun tujuan, gerbang mana pun berarti sampai. */
+export function gateOf(city: City, { station, pos }: Journey): ExitSide | null {
+  const { gates, exitHall } = city.plan(station), inHall = (side: ExitSide) => pos.z >= exitHall[side].z0 && pos.z <= exitHall[side].z1;
+  return inHall('barat') && pos.x < gates.barat ? 'barat' : inHall('timur') && pos.x > gates.timur + 1 ? 'timur' : null;
 }
 
 /** Gerbong yang paling dekat tangga menuju tujuan berikutnya di stasiun ini. goal null = tangga ke aula utama. */

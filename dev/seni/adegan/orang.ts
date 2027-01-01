@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { type Character, createCharacter } from '../../../src/tokyo/people/character.ts';
 import { TOKOH, buatOrang } from '../../gaya/orang.ts';
-import type { ModelOptions } from '../model.ts';
+import { AKAR, type ModelOptions } from '../model.ts';
 import { muatTokoh } from '../tokoh.ts';
 import { type ToonOptions, toon } from '../toon.ts';
 import { adaModel } from './tempat.ts';
@@ -23,7 +23,7 @@ const kulitDari = (c: Character): Kulit[] => c.group.children.filter((x): x is K
 async function muatBadan(nama: string): Promise<Badan | null> {
   const c = await coba(`SK_${nama}`, 1, { toon: TENANG, garis: { tebal: 1.7, jauh: GARIS_JAUH } }); if (!c) return null;
   const lembar = kulitDari(c).filter((x) => x.visible), dasar = lembar.map((x) => x.material).find((m) => m instanceof THREE.MeshLambertMaterial), map = dasar?.map; if (!dasar || !map) return null;
-  const lain = await Promise.all(WARNA.slice(1).map(async (w) => { const t = await new THREE.TextureLoader().loadAsync(`/dev/seni/model/T_${nama}${w}_D.webp`); t.flipY = map.flipY; t.anisotropy = map.anisotropy; t.colorSpace = map.colorSpace; return toon({ ...TENANG, map: t, masker: dasar.specularMap }); }));
+  const lain = await Promise.all(WARNA.slice(1).map(async (w) => { const t = await new THREE.TextureLoader().loadAsync(`${AKAR}T_${nama}${w}_D.webp`); t.flipY = map.flipY; t.anisotropy = map.anisotropy; t.colorSpace = map.colorSpace; return toon({ ...TENANG, map: t, masker: dasar.specularMap }); }));
   return { lembar, warna: [dasar, ...lain] };
 }
 /** Orang dengan badan yang sama: geometri dan bahan dipakai bersama, tulangnya sendiri. */

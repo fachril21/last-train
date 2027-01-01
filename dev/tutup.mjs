@@ -2,7 +2,7 @@
 import { chromium } from '@playwright/test';
 const [url, seed] = process.argv.slice(2), browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); page.on('pageerror', (e) => console.log('ERROR', e.message));
-await page.goto(`${url}/?debug&seed=${seed}`); await page.waitForFunction(() => window.kt); await page.getByRole('button', { name: /Perjalanan/ }).click(); await page.waitForTimeout(1200); await page.evaluate(() => kt.choose('0')); await page.waitForTimeout(300);
+await page.goto(`${url}/?debug&level=3&seed=${seed}`); await page.waitForFunction(() => window.kt); await page.getByRole('button', { name: /Perjalanan/ }).click(); await page.waitForTimeout(1200); await page.evaluate(() => kt.choose()); await page.waitForTimeout(300);
 for (const n of [0, 1]) {
   console.log(JSON.stringify(await page.evaluate((n) => {
     const s = kt.session, c = s.trip.closure, p = kt.city.plan(c.station), q = p.platforms.find((x) => x.closed), stair = c.end === 'dekat' ? q.stair : q.far, down = (q.wing === 'selatan') === (c.end === 'dekat') ? 1 : -1; // arah z turun dari aula

@@ -1,4 +1,4 @@
-"""Pelukis tekstur SK_Tokoh: python art/tokoh_lukis.py -> dev/seni/model/T_Tokoh_D.webp dan T_Tokoh_M.webp"""
+"""Pelukis tekstur SK_Tokoh: python art/tokoh_lukis.py -> public/model/T_Tokoh_D.webp dan T_Tokoh_M.webp"""
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +14,7 @@ from tokoh_lukis_kepala import PELUKIS as KEPALA
 from tokoh_lukis_tas import PELUKIS as TAS
 from tokoh_rupa import TOKOH
 
-KELUAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dev", "seni", "model")
+KELUAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public", "model")
 PELUKIS = {**BAJU, **TAS, **KEPALA}
 
 

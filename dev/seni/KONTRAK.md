@@ -16,9 +16,9 @@ Rencana lengkap: `docs/rencana-art.md`. Tampilan yang sudah disetujui pemilik ga
 
 ## Aset Blender
 - Skrip `art/<aset>.py` memakai `art/alat.py` (jangan diubah): `import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from alat import *`. Satu perintah membangun ulang semua keluarannya: `"/c/Program Files/Blender Foundation/Blender 5.2/blender" -b --factory-startup -P art/<aset>.py`.
-- Alas di z=0, pusat di x=y=0, depan menghadap -Y Blender. `ekspor([...objek], "SM_Nama")` menulis `dev/seni/model/SM_Nama.glb`.
+- Alas di z=0, pusat di x=y=0, depan menghadap -Y Blender. `ekspor([...objek], "SM_Nama")` menulis `public/model/SM_Nama.glb`.
 - Normal: `shade_smooth` + bevel + modifier WEIGHTED_NORMAL (atau auto smooth) supaya bidang datar tetap datar. Modifier diterapkan otomatis saat ekspor.
-- UV wajib. Bahan `M_Nama` otomatis memakai `dev/seni/model/T_Nama_D.webp` (warna) dan `T_Nama_M.webp` (masker linear: **R** bayangan tetap, 0 selalu teduh, 1 biasa; **G** kilau; **B** cahaya tepi). Asal UV di browser = kiri atas gambar, dan pengekspor sudah membalik V dari Blender, jadi gambar disimpan apa adanya seperti terlihat di UV editor. Usahakan satu bahan per aset, atau berbagi atlas. Lukis dengan numpy/PIL (`python` di luar Blender punya PIL; Python Blender punya numpy) atau Cycles bake.
+- UV wajib. Bahan `M_Nama` otomatis memakai `public/model/T_Nama_D.webp` (warna) dan `T_Nama_M.webp` (masker linear: **R** bayangan tetap, 0 selalu teduh, 1 biasa; **G** kilau; **B** cahaya tepi). Asal UV di browser = kiri atas gambar, dan pengekspor sudah membalik V dari Blender, jadi gambar disimpan apa adanya seperti terlihat di UV editor. Usahakan satu bahan per aset, atau berbagi atlas. Lukis dengan numpy/PIL (`python` di luar Blender punya PIL; Python Blender punya numpy) atau Cycles bake.
 - Atribut titik opsional `_GARIS` (0..1) menipiskan garis tepi, misalnya di muka dan bagian rapat.
 - Foto: `node dev/seni/foto.mjs SM_Nama` menghasilkan `test-results/seni/SM_Nama.png` berisi 6 sudut; sudut lain lewat argumen JSON (lihat komentar di file). Shadernya sedang disempurnakan agen lain, jadi gambarnya akan membaik sendiri; jangan mengakali kekurangan shader di aset.
 
@@ -32,6 +32,6 @@ Rencana lengkap: `docs/rencana-art.md`. Tampilan yang sudah disetujui pemilik ga
 | Toko dan mesin | `art/toko.py`, `art/mesin.py`, `art/gerbang.py` + pelukisnya, `SM_TokoBuku`, `SM_MesinMinum`, `SM_Gerbang` |
 | Tokoh | `art/tokoh*.py`, `SK_Tokoh` |
 | Adegan | `dev/seni.html`, `dev/seni/adegan/**` |
-| Bersama, jangan diubah | `art/alat.py`, `dev/seni/model.ts`, `tokoh.ts`, `pameran.*`, `foto.mjs`, `tema.css`, `KONTRAK.md` |
+| Bersama, jangan diubah | `art/alat.py`, `public/model.ts`, `tokoh.ts`, `pameran.*`, `foto.mjs`, `tema.css`, `KONTRAK.md` |
 
 Kalau file bersama punya cacat yang menghalangi, tulis di laporanmu beserta perbaikan yang kamu usulkan.

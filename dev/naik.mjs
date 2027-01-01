@@ -6,9 +6,9 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }), 
 page.on('pageerror', (e) => { if (!seen.has(e.message)) { seen.add(e.message); console.log('ERROR', e.message, e.stack?.split('\n')[1] ?? ''); } });
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !seen.has(m.text()) && (seen.add(m.text()), console.log(m.type(), m.text().slice(0, 200))));
 const shot = (n) => page.screenshot({ path: `test-results/shots/naik-${n}.png` });
-await page.goto(`${url}/?debug&seed=${seed}`); await page.waitForFunction(() => window.kt); await page.getByRole('button', { name: /Perjalanan/ }).click(); await page.waitForTimeout(1500); await page.evaluate(() => kt.choose('0')); await page.waitForTimeout(400);
+await page.goto(`${url}/?debug&seed=${seed}`); await page.waitForFunction(() => window.kt); await page.getByRole('button', { name: /Perjalanan/ }).click(); await page.waitForTimeout(1500); await page.evaluate(() => kt.choose()); await page.waitForTimeout(400);
 await page.evaluate(() => { window.jeda = []; let l = performance.now(); const f = (t) => { if (t - l > 40) jeda.push([Math.round(t - l), kt.session?.journey.ride ? 'kereta' : 'stasiun']); l = t; requestAnimationFrame(f); }; requestAnimationFrame(f);
-  const s = kt.session, id = s.guide().trackId, t = kt.city.plan(s.journey.station).platforms.flatMap((p) => p.tracks).find((x) => x.id === id), way = kt.city.stopsAt.get(s.journey.station).find((x) => x.way.id === id).way;
+  const s = kt.session, id = kt.answer().trackId, t = kt.city.plan(s.journey.station).platforms.flatMap((p) => p.tracks).find((x) => x.id === id), way = kt.city.stopsAt.get(s.journey.station).find((x) => x.way.id === id).way;
   s.journey = { ...s.journey, pos: t.doors[4], path: [] }; });
 await page.waitForFunction(() => kt.session.canBoard(), null, { timeout: 40000 }); await page.waitForTimeout(500); await shot('1-pintu');
 await page.keyboard.press('KeyE'); for (const ms of [250, 300, 300, 500]) { await page.waitForTimeout(ms); await shot(`2-masuk-${ms}-${Math.round(performance.now()) % 1000}`); }

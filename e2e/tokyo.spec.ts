@@ -4,12 +4,58 @@ interface Hint { trackId: string | null; exit: string | null }
 interface State { screen: string; time: number; station: string; phase: string; riding: boolean; alight: boolean; index: number; x: number; z: number; goal: { x: number; z: number } | null; next: string | null; alightAt: string | null; doorsOpen: boolean; to: string }
 
 /** Baca keadaan game. Hanya membaca, kecuali titik tujuan jalan kaki yang dipakai walk(). */
+/** Berangkat dari HP. Dari judul HP-nya baru terbuka sesudah transisi pintu kereta. */
+const choose = async (page: Page) => { await page.waitForFunction(() => (window as any).kt.screen === 'rencana'); await page.evaluate(() => (window as any).kt.choose()); };
 const read = (page: Page) => page.evaluate((): State => {
-  const { kt } = window as any, s = kt.session, j = s.journey, g = s.guide() as Hint & { alightAt: string | null }, plan = kt.city.plan(j.station);
+  const { kt } = window as any, s = kt.session, j = s.journey, g = kt.answer() as Hint & { alightAt: string | null }, plan = kt.city.plan(j.station);
   const track = plan.platforms.flatMap((p: any) => p.tracks).find((t: any) => t.id === g.trackId), way = j.ride?.way;
   const goal = j.ride ? null : track ? track.doors[4] : g.exit ? { x: g.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: plan.exitHall[g.exit].z0 + 7.5 } : null;
   return { screen: kt.screen, time: j.time, station: j.station, phase: j.phase, riding: !!j.ride, alight: !!j.ride?.alight, index: j.ride?.index ?? -1, x: j.pos.x, z: j.pos.z, goal, next: way ? way.stops[(j.ride.index + 1) % way.stops.length] : null, alightAt: g.alightAt, doorsOpen: false, to: s.trip.to };
 });
+/** Ruas pertama rute terbaik, langsung di dalam keretanya, `before` detik game sebelum pintu terbuka di stasiun berikutnya. */
+const ride = (page: Page, before: number, alight: boolean) => page.evaluate(([before, alight]) => {
+  const { kt } = window as any, s = kt.session, l = s.bestFromHere().legs[0], arr = l.way.phase + l.run * l.way.service.headway + l.way.at[l.fromIndex + 1] - 40;
+  s.journey = { ...s.journey, phase: 'riding', time: arr - before, ride: { way: l.way, run: l.run, boardIndex: l.fromIndex, index: l.fromIndex, car: 1, alight, boardedAt: l.dep } };
+}, [before, alight] as const);
+/** Pita panah di lantai sedang menyala. Dikenali dari shader-nya: hanya pita itu yang punya uLength. */
+const arrowOn = (page: Page) => page.evaluate(() => {
+  let on = false;
+  (window as any).kt.stage.scene.traverse((o: any) => { if (o.material?.uniforms?.uLength && o.parent.visible) on = true; });
+  return on;
+});
+
+/** Simpanan pemain yang sudah pernah main: pelajaran perjalanan pertama tidak muncul lagi. Dipanggil sebelum open(). */
+const played = (page: Page) => page.addInitScript(() => localStorage.setItem('kereta-terakhir/tokyo-1', JSON.stringify({ trips: 1 })));
+/** Langsung ke gerbang tujuan, seolah sudah menjalani rute terbaik dari sini. */
+const arrive = (page: Page) => page.evaluate(() => {
+  const { kt } = window as any, s = kt.session, { legs } = s.bestFromHere(), { gates, exitHall } = kt.city.plan(s.trip.to);
+  s.journey = {
+    ...s.journey, phase: 'station', ride: null, waiting: false, station: s.trip.to, time: legs.at(-1).arr + 60, pos: { x: gates.barat - 0.5, z: exitHall.barat.z0 + 7.5 }, path: [],
+    ridden: legs.map((leg: any) => ({ leg, reachedPlatform: leg.dep - 60, car: 1 })), marks: [...s.journey.marks, ...legs.map((l: any) => ({ time: l.arr, station: l.to }))],
+  };
+});
+
+/** Awasi layar terus-menerus: catat setiap jawaban yang muncul padahal pemain tidak bertanya, dan keadaan mana saja yang sempat diperiksa. */
+const watchLeaks = (page: Page) => page.evaluate(() => {
+  const w = window as any, { kt } = w, leaks = w.leaks = new Set<string>(), checked = w.checked = new Set<string>();
+  const shown = (query: string) => [...document.querySelectorAll<HTMLElement>(query)].filter((n) => n.checkVisibility());
+  setInterval(() => {
+    const s = kt.session;
+    if (!s || (kt.screen !== 'rencana' && kt.screen !== 'main')) return;
+    const place = kt.screen === 'rencana' ? 'rencana' : s.journey.ride ? 'kereta' : 'stasiun', g = s.guide();
+    checked.add(place);
+    if (shown('.kt-phone').length) checked.add(`hp ${place}`);
+    if (s.hint || g.step || g.trackId || g.exit || g.alightAt) leaks.add(`${place}: petunjuk terisi`);
+    if (shown('.kt-step').length) leaks.add(`${place}: papan petunjuk tampil`);
+    if (document.querySelector('.kt-route, .kt-map-route path')) leaks.add(`${place}: rute di HP`);
+    for (const n of shown('.kt-dest, .kt-place, .kt-rivals, .kt-phone')) {
+      const found = /(peron|rel) \d|turun di|pintu (keluar|barat|timur)/i.exec(n.textContent ?? '');
+      if (found) leaks.add(`${place}: "${found[0]}" di ${n.className}`);
+    }
+  }, 100);
+});
+const leaksOf = (page: Page) => page.evaluate(() => ({ leaks: [...(window as any).leaks], checked: [...(window as any).checked].sort() }));
+
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/shots/tokyo-${name}.png` });
 
 async function open(page: Page, query: string): Promise<string[]> {
@@ -21,9 +67,19 @@ async function open(page: Page, query: string): Promise<string[]> {
   return errors;
 }
 
+/** Buka HP sebentar di tengah jalan, supaya isinya ikut diperiksa watchLeaks. */
+async function peek(page: Page): Promise<void> {
+  const { checked } = await leaksOf(page), place = (await read(page)).riding ? 'kereta' : 'stasiun';
+  if (checked.includes(`hp ${place}`)) return;
+  await page.keyboard.press('KeyM');
+  await expect.poll(async () => (await leaksOf(page)).checked).toContain(`hp ${place}`);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+}
+
 /** Main dari peron ke peron memakai tombol di layar, sampai layar hasil. */
 async function playThrough(page: Page, press: (name: RegExp) => Promise<void>, shots = ''): Promise<void> {
-  const seen = new Set<string>(), once = async (name: string) => { if (shots && !seen.has(name)) { seen.add(name); await shot(page, `${shots}-${name}`); } };
+  const seen = new Set<string>(), once = async (name: string) => { if (shots && !seen.has(name)) { seen.add(name); await shot(page, `${shots}-${name}`); await peek(page); } };
   await expect(async () => {
     const s = await read(page);
     if (s.screen === 'hasil') return;
@@ -43,15 +99,16 @@ async function playThrough(page: Page, press: (name: RegExp) => Promise<void>, s
   }).toPass({ intervals: [120], timeout: 200_000 });
 }
 
-test('perjalanan penuh di desktop: rencana, jalan, naik, transit, hasil', async ({ page }) => {
+test('perjalanan penuh di desktop tanpa bertanya: rencana, jalan, naik, transit, hasil, dan jawabannya tidak pernah bocor', async ({ page }) => {
   test.setTimeout(260_000);
-  const errors = await open(page, 'seed=15');
+  const errors = await open(page, 'seed=15&level=3');
+  await watchLeaks(page);
   await page.waitForTimeout(1500);
   await shot(page, '1-judul');
   await page.getByRole('button', { name: /Perjalanan/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await shot(page, '2-hp');
-  await page.evaluate(() => (window as any).kt.choose('0'));
+  await choose(page);
   await expect(page.locator('.kt-clock')).toBeVisible();
   const before = await read(page);
   await page.keyboard.down('KeyW'); await page.waitForTimeout(900); await page.keyboard.up('KeyW');
@@ -65,13 +122,18 @@ test('perjalanan penuh di desktop: rencana, jalan, naik, transit, hasil', async 
   await expect(page.getByRole('dialog')).toBeHidden();
   await playThrough(page, async (name) => { await page.keyboard.press(/Tunggu/.test(name.source) ? 'KeyT' : 'KeyE'); }, '5');
   await expect(page.locator('.kt-result')).toBeVisible();
+  const { leaks, checked } = await leaksOf(page);
+  expect(leaks).toEqual([]);
+  expect(checked).toEqual(['hp kereta', 'hp rencana', 'hp stasiun', 'kereta', 'rencana', 'stasiun']);
+  await expect(page.locator('.kt-result')).toContainText(/tepat waktu|mepet|telat/i);
+  await expect(page.locator('.kt-result')).not.toContainText(/\bHP\b/);
   await page.waitForTimeout(800);
   await shot(page, '6-hasil');
   const code = await page.locator('.kt-result code').textContent();
+  expect(code).toMatch(/^KT2\.p\.3\./);
   await page.getByRole('button', { name: /judul|menu/i }).first().click();
-  await page.getByRole('button', { name: /Tantang teman/ }).click();
   await page.getByLabel('Kode dari teman').fill(code!);
-  await page.getByRole('button', { name: 'Main', exact: true }).click();
+  await page.getByRole('button', { name: 'Lawan', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -87,18 +149,19 @@ const THUMB = { x: 100, y: 660 }, FAR = 82;
 const steer = (page: Page) => page.evaluate(() => {
   const { kt } = window as any, j = kt.session?.journey;
   if (kt.screen !== 'main' || !j || j.ride) return null;
-  const g = kt.session.guide(), plan = kt.city.plan(j.station), track = plan.platforms.flatMap((p: any) => p.tracks).find((t: any) => t.id === g.trackId);
+  const g = kt.answer(), plan = kt.city.plan(j.station), track = plan.platforms.flatMap((p: any) => p.tracks).find((t: any) => t.id === g.trackId);
   const goal = track ? track.doors[4] : g.exit ? { x: g.exit === 'barat' ? plan.gates.barat - 0.5 : plan.gates.timur + 1.5, z: plan.exitHall[g.exit].z0 + 7.5 } : null;
   if (!goal || (track && Math.hypot(goal.x - j.pos.x, goal.z - j.pos.z) < 0.9)) return null;
   const next = kt.pathTo(goal).find((p: any) => Math.hypot(p.x - j.pos.x, p.z - j.pos.z) > 0.5) ?? goal, x = next.x - j.pos.x, z = next.z - j.pos.z, l = Math.hypot(x, z), yaw = kt.stage.view.yaw, s = Math.sin(yaw), c = Math.cos(yaw);
   return { right: (-c * x + s * z) / l, forward: (s * x + c * z) / l };
 });
 
-/** Taruh pemain di depan pintu yang ditunjuk panduan, dengan kereta masih lama. */
+/** Taruh pemain di depan pintu rel yang keretanya paling jarang, dengan kereta masih lama. */
 const toPlatform = (page: Page) => page.evaluate(() => {
-  const { kt } = window as any, s = kt.session, id = s.guide().trackId, t = kt.city.plan(s.journey.station).platforms.flatMap((p: any) => p.tracks).find((x: any) => x.id === id);
+  const { kt } = window as any, s = kt.session;
   // Tepat setelah satu kereta pergi, jadi yang berikutnya masih lama.
-  const at = kt.city.stopsAt.get(s.journey.station).find((x: any) => x.way.id === id), { headway } = at.way.service, first = at.way.phase + at.way.at[at.index];
+  const at = kt.city.stopsAt.get(s.journey.station).filter((x: any) => x.way.lapRuns || x.index < x.way.stops.length - 1).sort((a: any, b: any) => b.way.service.headway - a.way.service.headway)[0];
+  const t = kt.city.plan(s.journey.station).platforms.flatMap((p: any) => p.tracks).find((x: any) => x.id === at.way.id), { headway } = at.way.service, first = at.way.phase + at.way.at[at.index];
   const time = first + Math.ceil((s.journey.time - first) / headway) * headway + 46;
   s.journey = { ...s.journey, time, pos: t.doors[4], path: [] };
 });
@@ -118,7 +181,7 @@ const playSong = (page: Page, how: 'spasi' | 'sentuh') => page.evaluate((how) =>
 test('lari di tangga tidak membanting kamera, di layar secepat apa pun', async ({ page }) => {
   await open(page, 'seed=7');
   await page.getByRole('button', { name: /Perjalanan/ }).click();
-  await page.evaluate(() => (window as any).kt.choose('0'));
+  await choose(page);
   await page.waitForTimeout(500);
   const turns = await page.evaluate(() => {
     const { kt } = window as any, s = kt.session, stair = kt.city.plan(s.journey.station).platforms[0].stair, wing = kt.city.plan(s.journey.station).platforms[0].wing, dir = wing === 'selatan' ? 1 : -1;
@@ -135,21 +198,21 @@ test('lari di tangga tidak membanting kamera, di layar secepat apa pun', async (
 });
 
 test('turun yang diminta sebelum tiba: karakter dan kamera melangkah dari keretanya, bukan dari stasiun sebelumnya', async ({ page }) => {
-  const errors = await open(page, 'seed=15');
+  const errors = await open(page, 'seed=15&level=1'); // tanpa gangguan: jam tibanya dihitung dari jadwal
   await page.getByRole('button', { name: /Perjalanan/ }).click();
-  await page.evaluate(() => (window as any).kt.choose('0'));
+  await choose(page);
   await page.waitForTimeout(400);
   await page.evaluate(() => {
-    const { kt } = window as any, s = kt.session, l = s.legs[0], arr = l.way.phase + l.run * l.way.service.headway + l.way.at[l.fromIndex + 1] - 40;
-    s.journey = { ...s.journey, phase: 'riding', time: arr - 2.5, ride: { way: l.way, run: l.run, boardIndex: l.fromIndex, index: l.fromIndex, car: 1, alight: true, boardedAt: l.dep } };
+    const { kt } = window as any, s = kt.session;
     (window as any).far = 0;
     const watch = () => {
       const j = s.journey;
-      if (!j.ride) for (const p of [kt.stage.hero.group.position, kt.stage.view.camera.position]) (window as any).far = Math.max((window as any).far, Math.hypot(p.x - j.pos.x, p.z - j.pos.z));
+      if (!j.ride && j.ridden.length) for (const p of [kt.stage.hero.group.position, kt.stage.view.camera.position]) (window as any).far = Math.max((window as any).far, Math.hypot(p.x - j.pos.x, p.z - j.pos.z));
       requestAnimationFrame(watch);
     };
     watch();
   });
+  await ride(page, 2.5, true);
   await expect.poll(() => page.evaluate(() => (window as any).kt.session.journey.ride === null)).toBe(true);
   await page.waitForTimeout(1800);
   const far = await page.evaluate(() => (window as any).far);
@@ -161,7 +224,7 @@ test('turun yang diminta sebelum tiba: karakter dan kamera melangkah dari kereta
 test('menunggu di desktop: minigame muncul sendiri, spasi memainkan nada, dapat semangat dan stempel', async ({ page }) => {
   const errors = await open(page, 'seed=26');
   await page.getByRole('button', { name: /Perjalanan/ }).click();
-  await page.evaluate(() => (window as any).kt.choose('0'));
+  await choose(page);
   await toPlatform(page);
   await expect(page.locator('.kt-song')).toBeVisible();
   await page.waitForTimeout(1700);
@@ -171,6 +234,180 @@ test('menunggu di desktop: minigame muncul sendiri, spasi memainkan nada, dapat 
   await expect(page.locator('.kt-actions')).toContainText('Semangat +');
   await page.keyboard.down('KeyS'); await page.waitForTimeout(250); await page.keyboard.up('KeyS');
   await expect(page.locator('.kt-song')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('bertanya ke petugas: 3 menit, petunjuk dan panah muncul, lalu hilang begitu naik', async ({ page }) => {
+  await played(page);
+  const errors = await open(page, 'seed=15&level=1');
+  await page.getByRole('button', { name: /Perjalanan/ }).click();
+  await choose(page);
+  const step = page.locator('.kt-step'), primary = page.locator('.kt-primary');
+  await expect(page.locator('.kt-clock')).toBeVisible();
+  await expect(step).toBeHidden();
+  expect(await arrowOn(page)).toBe(false);
+  await page.evaluate(() => {
+    const { kt } = window as any, s = kt.session, { rect } = kt.city.plan(s.journey.station).props.find((p: any) => p.kind === 'petugas');
+    s.journey = { ...s.journey, pos: { x: (rect.x0 + rect.x1) / 2, z: rect.z1 + 0.7 }, path: [] };
+  });
+  await expect(primary).toContainText('Tanya petugas (3 menit)');
+  const before = (await read(page)).time;
+  await page.keyboard.press('KeyE');
+  await expect(step).toBeVisible();
+  const spent = (await read(page)).time - before;
+  expect(spent).toBeGreaterThanOrEqual(180);
+  expect(spent).toBeLessThan(240); // sisanya waktu biasa selama tes membaca layar
+  await expect(step).toContainText(/peron \d/i);
+  await expect.poll(() => arrowOn(page)).toBe(true);
+  await expect(primary).toBeHidden(); // sudah dijawab: tidak ditawari lagi
+  await shot(page, '9-petugas');
+  // Ke pintu kereta yang ditunjuk, saat terbuka dan gerbongnya masih muat.
+  expect(await page.evaluate(() => {
+    const { kt } = window as any, s = kt.session, id = s.guide().trackId, t = kt.city.plan(s.journey.station).platforms.flatMap((p: any) => p.tracks).find((x: any) => x.id === id);
+    const at = kt.city.stopsAt.get(s.journey.station).find((x: any) => x.way.id === id), { headway } = at.way.service, first = at.way.phase + at.way.at[at.index], next = Math.ceil((s.journey.time - first) / headway) + 1;
+    for (let run = next; run < next + 20; run++) for (const door of [1, 4, 7, 10]) {
+      s.journey = { ...s.journey, time: first + run * headway - 25, pos: t.doors[door], path: [], waiting: false };
+      if (s.canBoard()) return true;
+    }
+    return false;
+  })).toBe(true);
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await read(page)).riding).toBe(true);
+  await expect(step).toBeHidden();
+  expect(await page.evaluate(() => { const { session } = (window as any).kt, g = session.guide(); return [session.hint, g.step, g.trackId, g.exit]; })).toEqual([null, null, null, null]);
+  expect(await arrowOn(page)).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('pelajaran hanya di perjalanan pertama: berganti dari aula ke peron ke kereta, tanpa membocorkan jawaban', async ({ page }) => {
+  const errors = await open(page, 'seed=15&level=1'), step = page.locator('.kt-step');
+  await page.getByRole('button', { name: /Perjalanan/ }).click();
+  await choose(page);
+  /** Tunggu pelajaran yang beda dari sebelumnya, lalu pastikan isinya tidak menyebut stasiun, jalur, atau peron mana pun. */
+  const lesson = async (before: string): Promise<string> => {
+    await expect(step).toBeVisible();
+    if (before) await expect(step).not.toHaveText(before);
+    const text = (await step.textContent())!;
+    expect(await page.evaluate((text) => {
+      const { city, session } = (window as any).kt, g = session.guide();
+      const names = [...city.stations.values(), ...city.lines].map((x: any) => x.name).filter((name: string) => text.includes(name));
+      return [...names, ...(/(peron|rel) \d/i.exec(text) ?? []), session.hint, g.trackId, g.exit, g.alightAt].filter((x) => x !== null);
+    }, text)).toEqual([]);
+    await expect(step.locator('.kt-badge')).toBeHidden(); // huruf jalur
+    expect(await arrowOn(page)).toBe(false);
+    return text;
+  };
+  const hall = await lesson('');
+  expect(hall).toMatch(/papan/i);
+  await shot(page, '11-pelajaran-aula');
+  await toPlatform(page);
+  const platform = await lesson(hall);
+  expect(platform).toMatch(/arah/i);
+  await shot(page, '11-pelajaran-peron');
+  await ride(page, 8, false);
+  await expect.poll(async () => (await read(page)).riding).toBe(true);
+  expect(await lesson(platform)).toMatch(/stasiun berikutnya/i);
+  await shot(page, '11-pelajaran-kereta');
+
+  await arrive(page);
+  await page.getByRole('button', { name: 'Tujuan baru' }).click();
+  await choose(page);
+  /** Papan di HUD yang sudah digambar untuk tempat ini. */
+  const none = async (place: RegExp) => { await expect(page.locator('.kt-place small')).toHaveText(place); await expect(step).toBeHidden(); };
+  await none(/aula/);
+  await toPlatform(page);
+  await none(/peron/);
+  await ride(page, 8, false);
+  await expect(page.locator('.kt-play')).toHaveAttribute('data-riding', '');
+  await expect(step).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('hasil: "Lihat di peta" membuka kota, lalu kembali lewat tombol dan Escape', async ({ page }) => {
+  const errors = await open(page, 'seed=15&level=3');
+  await page.getByRole('button', { name: /Perjalanan/ }).click();
+  await choose(page);
+  await arrive(page);
+  const board = page.locator('.kt-result-board'), bar = page.locator('.kt-map-bar'), look = page.getByRole('button', { name: 'Lihat di peta' }), back = page.getByRole('button', { name: 'Kembali ke hasil' });
+  const cityAtCentre = () => page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.id === 'game');
+  await expect(board).toBeVisible();
+  await expect(back).toBeHidden();
+  expect(await cityAtCentre()).toBe(false);
+  for (const close of [() => back.click(), () => page.keyboard.press('Escape')]) {
+    await look.click();
+    await expect(board).toBeHidden();
+    await expect(back).toBeFocused();
+    await expect(bar.getByText('Rute lu')).toBeVisible();
+    await expect(bar.getByText('Paling cepat')).toBeVisible();
+    await expect.poll(cityAtCentre).toBe(true);
+    await shot(page, '12-hasil-peta');
+    await close();
+    await expect(board).toBeVisible();
+    await expect(look).toBeFocused();
+    await expect(back).toBeHidden();
+  }
+  expect(await page.evaluate(() => (window as any).kt.screen)).toBe('hasil');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await look.click();
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await expect.poll(cityAtCentre).toBe(true);
+  await shot(page, '12-hasil-peta-hp');
+  expect(errors).toEqual([]);
+});
+
+test('HP di dalam kereta: posisi tidak ditunjukkan dan peta tidak meloncat', async ({ page }) => {
+  const errors = await open(page, 'seed=15&level=1');
+  await page.getByRole('button', { name: /Perjalanan/ }).click();
+  await choose(page);
+  const phone = page.getByRole('dialog'), here = page.locator('.kt-map-here'), goal = page.locator('.kt-map-goal');
+  /** Letak peta setelah gerak kameranya selesai. */
+  const mapAt = () => page.evaluate(() => new Promise<string>((done) => {
+    let last = '', same = 0;
+    const frame = () => { const now = document.querySelector('.kt-map-svg > g')!.getAttribute('transform') ?? ''; same = now === last ? same + 1 : 0; last = now; if (same > 20) done(now); else requestAnimationFrame(frame); };
+    frame();
+  }));
+  await page.keyboard.press('KeyM');
+  await expect(phone).toBeVisible();
+  await expect(here).toBeVisible();
+  const map = await mapAt();
+  await page.keyboard.press('Escape');
+  await expect(phone).toBeHidden();
+  await ride(page, 8, false);
+  await expect.poll(async () => (await read(page)).riding).toBe(true);
+  const { index } = await read(page);
+  await page.keyboard.press('KeyM');
+  await expect(phone).toContainText('Di dalam kereta');
+  await expect(here).toBeHidden();
+  await expect(goal).toBeVisible();
+  expect(await mapAt()).toBe(map);
+  await shot(page, '10-hp-kereta');
+  await expect.poll(async () => (await read(page)).index, { timeout: 15_000 }).toBeGreaterThan(index);
+  await expect(here).toBeHidden(); // berhenti di stasiun pun tetap tidak dibocorkan
+  expect(await mapAt()).toBe(map);
+  expect(errors).toEqual([]);
+});
+
+test('Enter yang ditahan di judul berhenti di HP, tidak langsung berangkat', async ({ page }) => {
+  const errors = await open(page, 'seed=3');
+  await page.getByRole('button', { name: /Perjalanan/ }).first().focus();
+  await page.keyboard.down('Enter');
+  await expect(page.getByRole('button', { name: 'Berangkat' })).toBeFocused();
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter'); // ulangan tombol yang ditahan
+  expect(await page.evaluate(() => (window as any).kt.screen)).toBe('rencana');
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => (window as any).kt.screen)).toBe('main');
+  expect(errors).toEqual([]);
+});
+
+test('kode versi lama (KT1) ditolak dengan pesan', async ({ page }) => {
+  const errors = await open(page, 'seed=3');
+  await page.getByLabel('Kode dari teman').fill('KT1.p.f.m80.0-0_1-50.50'); // bentuknya sah di versi lama
+  await page.getByRole('button', { name: 'Lawan', exact: true }).click();
+  await expect(page.locator('#kt-code-msg')).toContainText('versi lama');
+  await expect(page.getByLabel('Kode dari teman')).toBeFocused();
+  await expect(page.locator('.kt-toast')).toHaveAttribute('data-off');
+  expect(await page.evaluate(() => (window as any).kt.screen)).toBe('judul');
   expect(errors).toEqual([]);
 });
 
@@ -267,7 +504,7 @@ test.describe('HP', () => {
 
   test('perjalanan penuh hanya dengan analog dan tombol', async ({ page }) => {
     test.setTimeout(260_000);
-    const errors = await open(page, 'seed=15'), touch = await fingers(page);
+    const errors = await open(page, 'seed=15&level=3'), touch = await fingers(page);
     await shot(page, 'm1-judul');
     await page.getByRole('button', { name: /Perjalanan/ }).tap();
     await shot(page, 'm2-hp');
@@ -301,13 +538,11 @@ test.describe('HP', () => {
 test('kode rusak ditolak, penyimpanan diblokir tetap bisa main, mode terakhir punya batas', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('diblokir'); } }));
   const errors = await open(page, 'seed=3');
-  await page.getByRole('button', { name: /Tantang teman/ }).click();
-  await page.getByLabel('Kode dari teman').fill('KT1.p.ngaco');
-  await page.getByRole('button', { name: 'Main', exact: true }).click();
-  await expect(page.getByText(/nggak kebaca/)).toBeVisible();
-  await page.getByRole('button', { name: 'Batal' }).click();
+  await page.getByLabel('Kode dari teman').fill('KT2.p.ngaco');
+  await page.getByRole('button', { name: 'Lawan', exact: true }).click();
+  await expect(page.locator('#kt-code-msg')).toContainText('nggak kebaca');
   await page.getByRole('button', { name: /^Kereta Terakhir/ }).click();
-  await page.evaluate(() => (window as any).kt.choose('0'));
+  await choose(page);
   await expect(page.locator('.kt-deadline')).toContainText('Paling telat berangkat');
   await shot(page, '7-malam');
   expect(errors).toEqual([]);

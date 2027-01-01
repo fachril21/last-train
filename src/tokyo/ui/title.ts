@@ -1,8 +1,11 @@
 import type { Actions, Mode, TitleView } from './model.ts';
 import { h, setText, show } from './dom.ts';
+import { nama } from './judul/keping.ts';
+import latarDiam from './judul/latar-diam.webp';
 
+/** Layar pertama: papan nama dan papan jadwal lipat yang menggantung di peron. Tiap mode satu baris keberangkatan. Latarnya game/latar-judul.ts. */
 const CODE_MIN = 4, CODE_MAX = 1200, INPUT_MAX = 1300; // input lebih longgar supaya pesan "kepanjangan" bisa muncul
-const CODE_CHARS = /^[A-Za-z0-9._-]+$/;
+const CODE_CHARS = /^[A-Za-z0-9._-]+$/, CODE_HINT = 'Tempel kode dari teman';
 
 /** null = kode boleh dipakai; selain itu kalimat untuk pemain. */
 export function codeProblem(raw: string): string | null {
@@ -14,63 +17,86 @@ export function codeProblem(raw: string): string | null {
   return null;
 }
 
-function codeForm(actions: Actions, onClose: () => void) {
-  const input = h('input', { id: 'kt-code', type: 'text', maxlength: INPUT_MAX, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-describedby': 'kt-code-msg', placeholder: 'Tempel di sini' });
-  const message = h('p', { id: 'kt-code-msg', role: 'alert' });
-  const form = h('form', { class: 'kt-code', hidden: true, novalidate: true },
-    h('label', { for: 'kt-code' }, 'Kode dari teman'),
-    h('div', {}, input, h('button', { class: 'kt-go', type: 'submit' }, 'Main'), h('button', { class: 'kt-plain', type: 'button', click: onClose }, 'Batal')),
-    message);
-  const say = (text: string | null) => {
-    setText(message, text ?? '');
-    input.setAttribute('aria-invalid', String(text !== null));
-  };
+const DAILY: Readonly<Record<NonNullable<TitleView['daily']>, string>> = { tepat: 'tepat waktu', mepet: 'mepet', telat: 'telat', kehabisan: 'kehabisan kereta', sudah: 'sudah main' };
+/** Keterangan Rute Harian: tanggalnya, atau hasil percobaan pertama hari ini. */
+export function dailyNote(day: string, daily: TitleView['daily']): string {
+  return daily ? `${day}: ${DAILY[daily]}. Boleh ulang` : `${day}, sama buat semua orang`;
+}
+/** null sebelum perjalanan pertama selesai. */
+export function progressNote(v: TitleView): string | null {
+  return v.trips > 0 ? `${v.stamps} stempel, ${v.visited} dari ${v.stationCount} stasiun, tepat waktu ${v.wins} dari ${v.trips}` : null;
+}
+
+type Start = (mode: Mode, code?: string) => string | null;
+function modeRow(start: Start, o: { mode: Mode; when: string; name: string; note: HTMLElement; kanji?: string }): HTMLButtonElement {
+  const n = nama(o.name, o.kanji), big = o.mode === 'perjalanan';
+  return h('button', { type: 'button', class: `kt-judul-baris${big ? ' kt-judul-besar' : ''}`, focus: n.putar, click: () => { start(o.mode); } },
+    h('span', { class: 'kt-judul-waktu', 'aria-hidden': 'true' }, o.when), n.el, o.note, big && h('span', { class: 'kt-judul-enter', 'aria-hidden': 'true' }, 'Berangkat', h('kbd', {}, 'Enter')));
+}
+const note = (text = '') => h('span', { class: 'kt-judul-ket' }, text);
+
+function codeRow(start: Start) {
+  const n = nama('Tantang teman'), message = h('span', { id: 'kt-code-msg', class: 'kt-judul-pesan', role: 'status' }, CODE_HINT);
+  const input = h('input', { id: 'kt-code', type: 'text', maxlength: INPUT_MAX, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'KT2...', 'aria-label': 'Tantang teman. Kode dari teman', 'aria-describedby': 'kt-code-msg', focus: n.putar });
+  const say = (text: string | null) => { setText(message, text ?? CODE_HINT); input.setAttribute('aria-invalid', String(text !== null)); };
+  const form = h('form', { class: 'kt-judul-baris kt-judul-tantang', novalidate: true },
+    h('label', { for: 'kt-code' }, h('span', { class: 'kt-judul-waktu', 'aria-hidden': 'true' }, 'Khusus'), n.el), h('span', { class: 'kt-judul-kode' }, input, h('button', { type: 'submit' }, 'Lawan')), message);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const problem = codeProblem(input.value);
+    const problem = codeProblem(input.value) ?? start('tantangan', input.value.trim());
     say(problem);
-    if (problem) input.focus(); else actions.start('tantangan', input.value.trim());
+    if (problem) input.focus();
   });
   input.addEventListener('input', () => say(null));
-  // Huruf yang diketik tidak boleh menggerakkan game.
-  for (const type of ['keydown', 'keyup', 'keypress'] as const) form.addEventListener(type, (event) => {
-    event.stopPropagation();
-    if (type === 'keydown' && event.key === 'Escape') onClose();
-  });
-  return { form, open: () => { say(null); input.focus(); } };
+  return { form, input, clear: () => { input.value = ''; say(null); } };
 }
+
+/** Panah berpindah di semua pilihan dan berputar; di kolom kode, kiri dan kanan tetap milik kursor. */
+function arrowKeys(el: HTMLElement, form: HTMLElement, choices: readonly HTMLElement[]): void {
+  el.addEventListener('keydown', (e) => {
+    const now = document.activeElement, i = choices.findIndex((x) => x === now || (x instanceof HTMLInputElement && form.contains(now))), n = choices.length;
+    const to = e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowUp' ? (i < 0 ? n - 1 : (i - 1 + n) % n) : e.key === 'Escape' && form.contains(now) ? 0 : null;
+    if (to === null) return;
+    e.preventDefault(); choices[to]!.focus({ preventScroll: true });
+  });
+  for (const x of choices) x.addEventListener('pointerenter', () => { if (x instanceof HTMLButtonElement && !(document.activeElement instanceof HTMLInputElement)) x.focus({ preventScroll: true }); });
+}
+
+const nameBoard = () => h('header', { class: 'kt-judul-papan-nama' }, h('span', { class: 'kt-judul-bulan', 'aria-hidden': 'true' }),
+  h('h1', {}, 'Kereta Terakhir'), h('span', { class: 'kt-judul-shuden', lang: 'ja', 'aria-hidden': 'true' }, '終電'),
+  h('p', {}, h('span', {}, 'Ada janji di ujung kota.'), ' ', h('span', {}, 'HP lu cuma punya peta.')));
 
 export interface TitleScreen { readonly el: HTMLElement; update(v: TitleView): void; focus(): void }
 
-export function createTitle(actions: Actions): TitleScreen {
-  const mode = (name: string, note: HTMLElement, run: () => void) =>
-    h('button', { class: 'kt-mode', type: 'button', click: run }, h('strong', {}, name), note);
-  const start = (id: Mode) => () => actions.start(id);
-  const daily = h('span');
-  const main = mode('Perjalanan', h('span', {}, 'Tujuan baru tiap main'), start('perjalanan'));
-  const dare = mode('Tantang teman', h('span', {}, 'Punya kode? Lawan catatannya'), () => toggle(true));
-  const modes = h('nav', { class: 'kt-modes', 'aria-label': 'Pilih mode' }, main,
-    mode('Rute Harian', daily, start('harian')), mode('Kereta Terakhir', h('span', {}, 'Sampai sebelum kereta habis'), start('terakhir')), dare);
-  const code = codeForm(actions, () => { toggle(false); dare.focus(); });
-  function toggle(open: boolean): void {
-    show(code.form, open);
-    show(modes, !open);
-    if (open) code.open();
-  }
-  const facts = h('p', { class: 'kt-facts' }), progress = h('p');
-  const el = h('main', { class: 'kt-title' },
-    h('header', { class: 'kt-name' }, h('span', { lang: 'ja', 'aria-hidden': 'true' }, '終電'),
-      h('h1', {}, 'Kereta ', h('br'), 'Terakhir'), h('p', {}, 'HP lu bilang sampai jam sekian. ', h('b', {}, 'Buktikan lu bisa lebih cepat.'))),
-    h('div', { class: 'kt-counts' }, facts, progress),
-    h('div', { class: 'kt-board' }, modes, code.form, h('p', { class: 'kt-credit' }, 'Suara: Kokoro-82M oleh hexgrad (Apache 2.0). Suara jf_tebukuro memakai data ', h('a', { href: 'https://github.com/koniwa/koniwa/blob/master/source/tnc/tnc__tebukurowokaini.txt', target: '_blank', rel: 'noopener' }, 'Koniwa'), ' (CC BY). Jumlah penumpang: 国土交通省 ', h('a', { href: 'https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-S12-2024.html', target: '_blank', rel: 'noopener' }, '国土数値情報'), ' 2024 (CC BY 4.0), diolah.')));
+export function createTitle(actions: Actions, openSettings: () => void): TitleScreen {
+  let last: Mode = 'perjalanan', trips = 0;
+  const start: Start = (mode, code) => {
+    const problem = actions.start(mode, code);
+    if (problem === null) { last = mode; hang.classList.add('kt-judul-pergi'); hang.inert = true; } // kalau peronnya siap, layar ini masih terlihat selagi kamera maju ke pintu
+    return problem;
+  };
+  const daily = note(), code = codeRow(start), progress = h('p', { class: 'kt-judul-plat kt-judul-catatan' });
+  const main = modeRow(start, { mode: 'perjalanan', when: 'Sekarang', name: 'Perjalanan', note: note('Tujuan baru, sekitar 3-5 menit') });
+  const everyday = modeRow(start, { mode: 'harian', when: 'Hari ini', name: 'Rute Harian', note: daily });
+  const night = modeRow(start, { mode: 'terakhir', when: 'Malam', name: 'Kereta Terakhir', kanji: '終電', note: note('Sampai sebelum kereta habis') });
+  const settings = h('button', { type: 'button', class: 'kt-judul-plat', click: openSettings }, 'Pengaturan');
+  const board = h('nav', { class: 'kt-judul-papan', 'aria-label': 'Pilih mode' },
+    h('p', { class: 'kt-judul-kepala', 'aria-hidden': 'true' }, h('span', {}, 'Berangkat'), h('span', {}, 'Tujuan'), h('span', {}, 'Keterangan')), main, everyday, night, code.form);
+  const hang: HTMLElement = h('div', { class: 'kt-judul-gantungan' }, nameBoard(), h('div', { class: 'kt-judul-jadwal' }, board, h('div', { class: 'kt-judul-bawah' }, settings, progress)));
+  const el = h('main', { class: 'kt-title kt-skala' }, h('img', { class: 'kt-judul-diam', src: latarDiam, alt: '' }), hang);
+  arrowKeys(el, code.form, [main, everyday, night, code.input, settings]);
+  // Huruf yang diketik tidak boleh menggerakkan game.
+  for (const type of ['keydown', 'keyup', 'keypress'] as const) el.addEventListener(type, (e) => { if (code.form.contains(e.target as Node)) e.stopPropagation(); });
   return {
     el,
     update(v) {
-      toggle(false);
-      facts.replaceChildren(h('b', {}, String(v.stationCount)), ' stasiun ', h('b', {}, String(v.lineCount)), ' jalur');
-      setText(progress, v.trips > 0 ? `${v.visited} stasiun dikunjungi, ${v.stamps} stempel, menang ${v.wins} dari ${v.trips} perjalanan` : 'Semuanya bisa didatangi');
-      setText(daily, v.dailyDone ? 'Hari ini sudah. Boleh ulang' : 'Satu rute, sama buat semua');
+      hang.classList.remove('kt-judul-pergi'); hang.inert = false;
+      code.clear();
+      if (v.trips !== trips) { trips = v.trips; last = 'perjalanan'; } // baru selesai main: ajakan utamanya tujuan baru
+      setText(daily, dailyNote(new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long' }).format(new Date()), v.daily));
+      const done = progressNote(v);
+      setText(progress, done ?? ''); show(progress, done !== null);
     },
-    focus: () => main.focus({ preventScroll: true }),
+    focus: () => (last === 'harian' ? everyday : last === 'terakhir' ? night : main).focus({ preventScroll: true }), // pulang dari peta: di mode yang tadi dipilih
   };
 }

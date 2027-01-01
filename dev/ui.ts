@@ -1,9 +1,9 @@
 import { mulberry32 } from '../src/tokyo/core/rng.ts';
 import type { Line, LinePattern, Station } from '../src/tokyo/types.ts';
 import { createUi } from '../src/tokyo/ui/index.ts';
-import type { Actions, LegView, PlayView, ResultView, RouteView, TripCard } from '../src/tokyo/ui/model.ts';
+import type { Actions, LegView, PlayView, ResultView, TripCard } from '../src/tokyo/ui/model.ts';
 
-/** Halaman uji: ?layar=judul|hp|main|tunggu|kereta|hasil|kalah&jam=siang. window.uji dipakai skrip Playwright. */
+/** Halaman uji: ?layar=judul|hp|hpmain|hpkereta|main|tunggu|kereta|hasil|kalah&jam=siang&petunjuk&batas&telat&dari=id&ke=id. window.uji dipakai skrip Playwright. */
 type City = { readonly stations: readonly Station[]; readonly lines: readonly Line[] };
 const PATTERNS: readonly LinePattern[] = ['polos', 'putus', 'titik', 'ganda', 'silang'];
 const SYLLABLES = ['shi', 'naka', 'mura', 'kawa', 'oka', 'taka', 'yama', 'hashi', 'mizu', 'moto', 'saka', 'matsu'];
@@ -41,7 +41,7 @@ const { stations, lines } = await loadCity(), byId = new Map(stations.map((s) =>
 
 function legOn(line: Line, from: number, to: number, dep: number): LegView {
   const ids = from < to ? line.stops.slice(from, to + 1) : line.stops.slice(to, from + 1).reverse(), name = (id: string) => byId.get(id)!.name;
-  return { lineId: line.id, letter: line.letter, lineName: line.name, color: line.color, kind: line.rapidStops ? 'cepat' : 'lokal', toward: name(line.stops[from < to ? line.stops.length - 1 : 0]!), from: name(ids[0]!), to: name(ids[ids.length - 1]!), stopIds: ids, dep, arr: dep + ids.length * 130, trackNumber: 3 };
+  return { lineId: line.id, letter: line.letter, lineName: line.name, color: line.color, from: name(ids[0]!), to: name(ids[ids.length - 1]!), stopIds: ids, dep, arr: dep + ids.length * 130 };
 }
 /** Rantai jalur acak yang benar-benar tersambung. */
 function chain(seed: number, count: number): readonly LegView[] {
@@ -57,28 +57,26 @@ function chain(seed: number, count: number): readonly LegView[] {
   }
   return legs;
 }
-const legsA = chain(0, 3), legsB = chain(0, 2), legsC = chain(0, 4), last = legsA[legsA.length - 1]!;
-const route = (id: string, legs: readonly LegView[], tags: readonly string[], warning: string | null = null): RouteView => {
-  const arrive = legs[legs.length - 1]!.arr + 180;
-  return { id, arrive, minutes: Math.round((arrive - T0) / 60), transfers: legs.length - 1, walkMinutes: 9, fare: 420, tags, legs, warning };
-};
-const routes = [route('a', legsA, ['Paling cepat']), route('b', legsB, ['Ganti paling sedikit', 'Paling murah']), route('c', legsC, [], 'Ganti kereta di stasiun kedua cuma ada 3 menit.')];
-const here = byId.get(legsA[0]!.stopIds[0]!)!, longest = [...stations].sort((a, b) => b.name.length - a.name.length)[0]!, isLong = params.has('panjang');
-const goal = isLong ? longest : byId.get(last.stopIds[last.stopIds.length - 1]!)!;
-const trip: TripCard = { mode: params.get('layar') === 'kalah' ? 'terakhir' : 'perjalanan', from: here, to: goal, start: T0, exit: 'timur', deadline: params.has('batas') ? T0 + 5400 : null };
+const legsA = chain(0, 3), legsB = chain(0, 2), last = legsA[legsA.length - 1]!;
+const best = last.arr + 180, target = best + 1200;
+const here = byId.get(params.get('dari') ?? legsA[0]!.stopIds[0]!)!, longest = [...stations].sort((a, b) => b.name.length - a.name.length)[0]!, isLong = params.has('panjang');
+const goal = isLong ? longest : byId.get(params.get('ke') ?? last.stopIds[last.stopIds.length - 1]!)!;
+const trip: TripCard = { mode: params.get('layar') === 'kalah' ? 'terakhir' : 'perjalanan', from: here, to: goal, start: T0, target, deadline: params.has('batas') ? T0 + 5400 : null };
 
+const toward = byId.get(lines[0]!.stops.at(-1)!)!.name; // chain(0) berangkat dari jalur pertama ke ujungnya
+const hint = { text: `Peron 3, arah ${toward}`, detail: 'Turun tangga di sayap selatan. Berangkat 22:15', color: legsA[0]!.color, letter: legsA[0]!.letter };
 const base: PlayView = {
-  trip, time: T0 + 60, target: routes[0]!.arrive, place: isLong ? longest.name : here.name, placeKanji: isLong ? longest.kanji : here.kanji, where: 'aula',
-  step: { text: `Peron 3, arah ${legsA[0]!.toward}`, detail: 'Turun tangga di sayap selatan. Berangkat 22:15', color: legsA[0]!.color, letter: legsA[0]!.letter },
-  speed: 5, stamina: 0.55, spirit: 0.4, help: false, pace: 1, exhausted: false, primary: 'Turun ke peron', canWait: true, waiting: false, riding: null, notice: null, topView: false, muted: false,
-  rivals: [{ id: '1', label: 'Rute HP', color: '#8fb4ff', stationName: here.name, status: 'menunggu kereta' }, { id: '2', label: 'Dimas', color: '#ffb35c', stationName: legsA[0]!.to, status: 'ganti jalur' }],
+  trip, time: T0 + 60, place: isLong ? longest.name : here.name, placeKanji: isLong ? longest.kanji : here.kanji, where: 'aula',
+  step: params.has('petunjuk') ? hint : null,
+  speed: 5, stamina: 0.55, spirit: 0.4, pace: 1, exhausted: false, primary: 'Turun ke peron', canWait: true, waiting: false, riding: null, notice: null, topView: false, muted: false,
+  rivals: [{ id: '2', label: 'Dimas', color: '#ffb35c', status: 'masih di jalan' }],
 };
-const riding: PlayView = { ...base, where: 'kereta', primary: 'Bersiap turun', speed: 60, notice: 'Jalur ini telat sekitar 4 menit karena pemeriksaan rel.', step: { ...base.step, text: `Turun di ${legsA[0]!.to}`, detail: '4 stasiun lagi. Pindah gerbong biar dekat tangga' },
-  riding: { line: legsA[0]!.lineName, color: legsA[0]!.color, letter: legsA[0]!.letter, kind: 'cepat', toward: legsA[0]!.toward, next: byId.get(lines[0]!.stops[3]!)!.name, car: 1, cars: 4, alighting: params.has('turun'), nearExitCar: 3,
+const riding: PlayView = { ...base, where: 'kereta', primary: 'Bersiap turun', speed: 60, notice: 'Jalur ini telat sekitar 4 menit karena pemeriksaan rel.', step: null,
+  riding: { line: legsA[0]!.lineName, color: legsA[0]!.color, letter: legsA[0]!.letter, kind: 'cepat', toward, next: byId.get(lines[0]!.stops[3]!)!.name, car: 1, cars: 4, alighting: params.has('turun'), nearExitCar: 3,
     stops: lines[0]!.stops.slice(0, 14).map((id, i) => ({ name: byId.get(id)!.name, time: T0 + i * 130, passed: i < 3 })) } };
 const lost = params.get('layar') === 'kalah';
-const result: ResultView = { trip, won: !lost, lost, title: lost ? 'Kereta terakhir sudah lewat' : 'Lu ngalahin HP', summary: lost ? 'Lu berhenti dua stasiun sebelum tujuan. Tinggal cari kopi dan tunggu pagi.' : 'Pindah lebih awal di stasiun kedua ternyata menghemat satu kereta penuh.', arrive: routes[0]!.arrive - 240, target: routes[0]!.arrive, best: routes[0]!.arrive - 420, mine: legsA, bestLegs: legsB,
-  losses: [{ text: `Menunggu di ${last.from}, kereta sebelumnya baru saja lewat`, minutes: 3 }, { text: 'Naik gerbong yang jauh dari tangga', minutes: 1 }], shareText: `Kereta Terakhir\n${here.name} ke ${goal.name}\n4 menit lebih cepat dari HP`, challengeCode: `KT1-${'7f3a9c2e_shibuya.kichijoji-'.repeat(9)}`, visited: 48, totalStations: stations.length, stamps: { total: 12, fresh: [{ name: 'Ueno', kanji: '上野' }] }, learned: [`Gerbong 4 paling dekat tangga di ${last.from}`, 'Peron 1 dan 2 berseberangan, pindahnya cuma 1 menit'] };
+const result: ResultView = { trip, won: !lost && !params.has('telat'), lost, verdict: lost ? 'kehabisan' : params.has('telat') ? 'telat' : 'tepat', friend: null, title: lost ? 'Kereta terakhir sudah lewat' : 'Sampai sebelum janji', summary: lost ? 'Lu berhenti dua stasiun sebelum tujuan. Tinggal cari kopi dan tunggu pagi.' : 'Pindah lebih awal di stasiun kedua ternyata menghemat satu kereta penuh.', arrive: params.has('telat') ? target + 250 : target - 240, target, best, mine: legsA, bestLegs: legsB,
+  losses: [{ text: `Menunggu di ${last.from}, kereta sebelumnya baru saja lewat`, minutes: 3 }, { text: 'Naik gerbong yang jauh dari tangga', minutes: 1 }], shareText: `Kereta Terakhir\n${here.name} ke ${goal.name}\nTepat waktu, 4 menit sebelum janji`, challengeCode: `KT2.${'7f3a9c2e_shibuya.kichijoji-'.repeat(9)}`, visited: 48, totalStations: stations.length, stamps: { total: 12, fresh: [here] }, learned: [`Gerbong 4 paling dekat tangga di ${last.from}`, 'Peron 1 dan 2 berseberangan, pindahnya cuma 1 menit'] };
 
 function paintCity(): void {
   const canvas = document.querySelector('canvas')!, g = canvas.getContext('2d')!, rng = mulberry32(3), day = params.get('jam') === 'siang', w = canvas.width = 1440, height = canvas.height = 900;
@@ -95,13 +93,14 @@ function paintCity(): void {
 paintCity();
 
 const calls: string[] = [];
-const log = (name: string) => (...args: readonly unknown[]) => { calls.push([name, ...args].join(':')); };
-const actions = Object.fromEntries(['start', 'chooseRoute', 'replan', 'openPhone', 'primary', 'wait', 'changeCar', 'run', 'toggleTop', 'mute', 'retry', 'next', 'title'].map((n) => [n, log(n)])) as unknown as Actions;
+const log = (name: string) => (...args: readonly unknown[]) => { calls.push([name, ...args].join(':')); return null; };
+const actions = Object.fromEntries(['start', 'depart', 'openPhone', 'primary', 'wait', 'rest', 'changeCar', 'ridePace', 'skip', 'toggleTop', 'mute', 'pause', 'resume', 'unlockSound', 'retry', 'next', 'title', 'stampSound'].map((n) => [n, log(n)])) as unknown as Actions;
 const ui = createUi(document.querySelector<HTMLElement>('#app')!, { stations, lines }, actions);
-const phone = (playing: boolean) => ui.showPhone({ trip, time: T0, hereId: here.id, routes, chosen: playing ? 'a' : null, firstTime: !playing, mood: "Jam berangkat kerja: kereta ke pusat kota penuh.", help: params.has('bantu') });
+const phone = (playing: boolean, hereId: string | null = here.id) => ui.showPhone({ trip, time: T0, hereId, firstTime: !playing, mood: 'Jam berangkat kerja: kereta ke pusat kota penuh.' });
 const screens: Readonly<Record<string, () => void>> = {
-  judul: () => ui.showTitle({ stationCount: stations.length, lineCount: lines.length, visited: 48, wins: 7, trips: 19, stamps: 12, dailyDone: true }),
-  hp: () => phone(false), main: () => ui.showPlay(base), tunggu: () => ui.showPlay({ ...base, where: 'peron', waiting: true, primary: null, exhausted: true, stamina: 0.05, topView: true, muted: true, notice: 'Jalur ini telat sekitar 4 menit.' }),
+  judul: () => ui.showTitle({ stationCount: stations.length, lineCount: lines.length, visited: 48, wins: 7, trips: 19, stamps: 12, daily: 'tepat' }),
+  hp: () => phone(false), hpmain: () => { ui.showPlay(base); phone(true); }, hpkereta: () => { ui.showPlay(base); phone(true); setTimeout(() => { ui.showPlay(riding); phone(true, null); }, 500); },
+  main: () => ui.showPlay(base), tunggu: () => ui.showPlay({ ...base, where: 'peron', waiting: true, primary: null, exhausted: true, stamina: 0.05, topView: true, muted: true, notice: 'Jalur ini telat sekitar 4 menit.' }),
   kereta: () => ui.showPlay(riding), hasil: () => ui.showResult(result), kalah: () => ui.showResult(result),
 };
 screens[params.get('layar') ?? 'judul']?.();

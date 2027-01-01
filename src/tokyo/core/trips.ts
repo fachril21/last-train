@@ -2,23 +2,37 @@ import type { ExitSide, Station, StationId } from '../types.ts';
 import { type City, type Delay, LAST_TRAIN, kmBetween } from './city.ts';
 import { type Rng, hash, mulberry32 } from './rng.ts';
 import { type Closure, closePlan, stillOpen, withClosure } from './tutup.ts';
-import { BEST_PACE, PHONE_PACE, type Route, findRoute, phoneRoutes } from './router.ts';
+import { BEST_PACE, PHONE_PACE, type Route, fewestLegs, findRoute, phoneRoutes } from './router.ts';
 
 export type TripMode = 'perjalanan' | 'harian' | 'terakhir';
+export type Level = 1 | 2 | 3;
+export const GRACE = 20 * 60; // kelonggaran di atas perkiraan tercepat HP: waktu membaca peta dan sekali salah arah
 export interface Trip {
-  readonly mode: TripMode; readonly seed: number; readonly from: StationId; readonly to: StationId; readonly exit: ExitSide; readonly start: number;
-  readonly delay: Delay | null; readonly closure: Closure | null; readonly target: number; // perkiraan HP saat berangkat
+  readonly mode: TripMode; readonly level: Level; readonly seed: number; readonly from: StationId; readonly to: StationId; readonly exit: ExitSide; readonly start: number;
+  readonly delay: Delay | null; readonly closure: Closure | null; readonly target: number; // jam janji = perkiraan HP saat berangkat (mode terakhir: berangkat di batas akhir) + GRACE
   readonly best: Route; // rute terbaik yang sebenarnya, termasuk gangguan
   readonly deadline: number | null; // mode terakhir: jam paling telat BERANGKAT menurut HP, bukan batas tiba
 }
 
+/** Ganti kereta paling sedikit dan paling banyak, dihitung di rute dengan ruas paling sedikit. */
+const TRANSFERS: Readonly<Record<Level, readonly [number, number]>> = { 1: [0, 0], 2: [1, 1], 3: [1, 2] };
+const KM: Readonly<Record<Level, readonly [number, number]>> = { 1: [2, 12], 2: [4, 15], 3: [4, 15] };
 const MAX_PHONE_LEGS = 3; // lebih dari dua transit terasa seperti kerjaan, bukan permainan
-const TRIES = 160, NEAR = 5 * 60, MIN_KM = 4, MAX_KM = 15, MIN_GAIN = 90;
+const TRIES = 160, NEAR = 5 * 60, MIN_GAIN = 90;
 const pick = <T>(rng: Rng, items: readonly T[]): T => items[Math.floor(rng() * items.length)]!;
 
 function pickStation(rng: Rng, stations: readonly Station[]): Station {
   for (;;) { const s = pick(rng, stations); if (rng() < 0.15 + s.crowd) return s; }
 }
+
+/** Tingkat 1: tujuannya di layanan yang lewat asal, karena pasangan langsung jarang muncul dari undian biasa. */
+function direct(city: City, from: Station): Station[] {
+  const ids = new Set(city.stopsAt.get(from.id)!.flatMap((s) => s.way.stops));
+  return [...ids].filter((id) => id !== from.id).map((id) => city.stations.get(id)!);
+}
+
+/** Tingkat berikutnya untuk mode biasa, dari simpanan pemain. */
+export function levelFor(trips: number, wins: number): Level { return trips < 2 ? 1 : wins < 3 ? 2 : 3; }
 
 const query = (from: StationId, to: StationId, exit: ExitSide, time: number, delay: Delay | null = null) =>
   ({ origins: [{ at: { station: from, time, serviceId: null }, legs: [] }], to, exit, delay });
@@ -50,35 +64,39 @@ function makeClosure(city: City, rng: Rng, q: ReturnType<typeof query>, phone: R
   return best && phone.arrive - best.arrive >= MIN_GAIN ? { closure, best } : null;
 }
 
-/** Perjalanan yang layak: butuh transit, punya minimal dua rute yang bersaing, dan HP bisa dikalahkan. */
-export function createTrip(city: City, mode: TripMode, seed: number): Trip {
+/** Perjalanan yang layak: jumlah gantinya sesuai tingkat dan, mulai tingkat 2, punya minimal dua rute yang bersaing. Perkiraan HP selalu bisa dikalahkan. */
+export function createTrip(city: City, mode: TripMode, seed: number, asked: Level = 3): Trip {
+  const level = mode === 'terakhir' ? 3 : asked, [least, most] = TRANSFERS[level], [near, far] = KM[level];
   const rng = mulberry32(seed ^ hash(mode)), stations = [...city.stations.values()];
   let fallback: Trip | null = null;
   for (let i = 0; i < TRIES; i++) {
-    const a = pickStation(rng, stations), b = pickStation(rng, stations), km = kmBetween(a, b);
+    const a = pickStation(rng, stations), b = pickStation(rng, level === 1 ? direct(city, a) : stations), km = kmBetween(a, b);
     const exit: ExitSide = rng() < 0.5 ? 'barat' : 'timur';
     const daytime = startHour(rng) * 3600;
-    if (km < MIN_KM || km > MAX_KM) continue;
+    if (km < near || km > far) continue;
     const start = mode === 'terakhir' ? lastStart(city, a.id, b.id, exit) : Math.round(daytime / 60) * 60;
     if (start === null) continue;
     const q = query(a.id, b.id, exit, start), phone = findRoute(city, { ...q, pace: PHONE_PACE });
-    if (!phone || phone.legs.length < 2 || phone.legs.length > MAX_PHONE_LEGS) continue;
+    if (!phone || phone.legs.length <= least || phone.legs.length > MAX_PHONE_LEGS) continue;
+    const transfers = (fewestLegs(city, q)?.legs.length ?? 0) - 1; // larut malam rute yang gantinya paling sedikit bisa sudah habis keretanya
+    if (transfers < least || transfers > most) continue;
     const clean = findRoute(city, { ...q, pace: BEST_PACE, crowdAware: true });
     if (!clean || clean.legs.length > MAX_PHONE_LEGS + 1 || phone.arrive - clean.arrive < MIN_GAIN) continue;
-    const routes = phoneRoutes(city, q, phone); // paling mahal, jadi belakangan
-    const event = mode !== 'terakhir' && rng() < 0.8 ? makeDelay(city, rng, q, start, phone) : null;
-    const works = !event && rng() < CLOSED_SHARE ? makeClosure(city, rng, q, phone) : null; // satu kejutan per perjalanan
-    const trip: Trip = { mode, seed, from: a.id, to: b.id, exit, start, delay: event?.delay ?? null, closure: works?.closure ?? null, target: phone.arrive, best: event?.best ?? works?.best ?? clean, deadline: mode === 'terakhir' ? start + LAST_SLACK : null };
-    if (mode === 'terakhir' || (routes[1] && routes[1].arrive - phone.arrive <= NEAR)) return trip;
+    const event = level === 3 && mode !== 'terakhir' && rng() < 0.8 ? makeDelay(city, rng, q, start, phone) : null;
+    const works = level === 3 && !event && rng() < CLOSED_SHARE ? makeClosure(city, rng, q, phone) : null; // satu kejutan per perjalanan
+    const trip: Trip = { mode, level, seed, from: a.id, to: b.id, exit, start, delay: event?.delay ?? null, closure: works?.closure ?? null, target: (mode === 'terakhir' ? findRoute(city, { ...q, origins: query(a.id, b.id, exit, start + LAST_SLACK).origins, pace: PHONE_PACE })! : phone).arrive + GRACE, best: event?.best ?? works?.best ?? clean, deadline: mode === 'terakhir' ? start + LAST_SLACK : null };
+    if (mode === 'terakhir' || level === 1) return trip;
+    const second = phoneRoutes(city, q, phone)[1]; // paling mahal, jadi belakangan
+    if (second && second.arrive - phone.arrive <= NEAR) return trip;
     fallback ??= trip;
   }
   if (!fallback) throw new Error('Tidak ada perjalanan yang layak di kota ini');
   return fallback;
 }
 
-const LAST_SLACK = 10 * 60, LAST_STEP = 5 * 60;
+const LAST_SLACK = 30 * 60, LAST_STEP = 5 * 60;
 
-/** Mulai 10 menit sebelum jam paling telat yang masih sampai menurut HP. */
+/** Mulai 30 menit sebelum jam paling telat yang masih sampai menurut HP. */
 function lastStart(city: City, from: StationId, to: StationId, exit: ExitSide): number | null {
   for (let t = LAST_TRAIN + 30 * 60; t > LAST_TRAIN - 3 * 3600; t -= LAST_STEP) {
     if (findRoute(city, { ...query(from, to, exit, t), pace: PHONE_PACE })) return t - LAST_SLACK;

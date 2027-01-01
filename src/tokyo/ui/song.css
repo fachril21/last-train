@@ -1,33 +1,30 @@
-.kt-ui .kt-song { position: relative; width: min(560px, 100%); padding: 10px 16px 12px; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; text-align: left; border-radius: 0; background: var(--navy); color: #fff; box-shadow: 0 6px 20px rgb(6 10 28 / .35); touch-action: none; user-select: none; -webkit-user-select: none; }
-.kt-song-title { font-weight: 700; font-size: 17px; }
-.kt-song-hint { grid-column: 1 / -1; grid-row: 3; font-size: 14px; color: var(--pale); }
-.kt-song-track { grid-column: 1 / -1; position: relative; height: 64px; overflow: hidden; background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 8px no-repeat; }
-.kt-song-ring { position: absolute; left: 60px; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; border: 5px solid #fff; background: var(--navy); }
+/* Minigame melodi: bulatan nada lewat di jendela kereta. Seluruh panel adalah tombolnya. */
+.kt-song-slot { width: 100%; display: grid; justify-items: center; pointer-events: auto; }
+.kt-song-slot:not(:has(> :not([hidden]))) { display: none; }
+.kt-ui .kt-song { width: min(560px, 100%); padding: 9px 14px 14px; display: grid; gap: 8px 12px; border-radius: var(--s4); background: var(--kertas); text-align: left; touch-action: none; user-select: none; -webkit-user-select: none; }
+.kt-song-title { font-weight: 700; font-size: 18px; line-height: 1.15; }
+.kt-song-hint { grid-row: 3; line-height: 1.2; color: var(--tinta-2); }
+.kt-song-hint kbd { margin-left: 2px; box-shadow: 0 0 0 1.5px var(--tinta); }
+.kt-song-track { height: 62px; margin: 3px 4px; background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 8px no-repeat, linear-gradient(115deg, #0000 58%, #ffffff12 0 72%, #0000 0 78%, #ffffff12 0 83%, #0000 0) var(--tinta); }
+.kt-song-ring { position: absolute; left: 60px; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; border: 5px solid var(--kertas); background: var(--tinta); }
 .kt-song-dots { position: absolute; left: 60px; top: 50%; z-index: 1; }
-.kt-song-dots i { position: absolute; width: 28px; height: 28px; margin: -14px; border-radius: 50%; background: var(--yellow); border: 3px solid var(--navy); }
-.kt-song-dots i[data-v=lewat] { background: #7d87a5; }
+.kt-song-dots i { position: absolute; width: 28px; height: 28px; margin: -14px; border-radius: 50%; background: var(--aksen); border: 3px solid var(--tinta); box-shadow: inset 0 -4px 0 #0003; }
+.kt-song-dots i[data-v=lewat] { background: var(--tinta-2); }
 .kt-song-dots i:is([data-v=pas], [data-v=oke]) { visibility: hidden; }
-.kt-song-word { position: absolute; left: 100px; top: 0; z-index: 2; font-size: 20px; line-height: 1; color: var(--yellow); text-shadow: 0 0 4px var(--navy), 0 0 4px var(--navy); }
-.kt-stamp { position: absolute; right: 14px; bottom: 10px; z-index: 3; width: 92px; height: 92px; display: grid; place-content: center; justify-items: center; text-align: center; border-radius: 50%; border: 4px double #c9342b; background: var(--cream); color: #c9342b; transform: rotate(-12deg); line-height: 1.15; overflow: hidden; }
-.kt-stamp b { font-size: 21px; max-width: 80px; }
-.kt-stamp span { font-size: 10px; font-weight: 700; max-width: 72px; }
-.kt-stamps { display: flex; flex-wrap: wrap; gap: 10px; }
-.kt-stamps .kt-stamp { position: static; }
-.kt-spirit { width: 180px; height: 6px; border-radius: 3px; background: linear-gradient(var(--yellow), var(--yellow)) 0 0 / calc(var(--spirit) * 100%) 100% no-repeat, rgb(16 26 56 / .7); }
-.kt-stamina b { color: var(--yellow); }
-@media (max-width: 640px) { .kt-ui .kt-song { padding-inline: 12px; } .kt-stamp { width: 84px; height: 84px; } }
-@media (max-height: 480px) and (min-width: 641px) { .kt-song-track { height: 52px; } .kt-ui .kt-song { padding-block: 6px 8px; flex: 1; } }
-@media (prefers-reduced-motion: no-preference) {
-  .kt-song-ring[data-hit] { animation: kt-ring .18s var(--out); }
-  .kt-song-word[data-pop] { animation: kt-word .3s var(--out); }
-  .kt-song .kt-stamp { animation: kt-stamp .32s var(--out); }
+.kt-song-word { position: absolute; left: 96px; top: 3px; z-index: 2; font-size: 20px; line-height: 1; color: var(--aksen); text-shadow: 0 0 3px var(--tinta), 0 0 3px var(--tinta); }
+.kt-stamp { position: absolute; right: 12px; bottom: 8px; z-index: 3; width: 96px; height: 96px; display: grid; place-content: center; justify-items: center; text-align: center; border-radius: 50%; border: 4px double var(--awas); background: var(--kertas); color: var(--awas); transform: rotate(-12deg); line-height: 1.1; overflow: hidden; }
+.kt-stamp b { font-size: 20px; max-width: 80px; }
+.kt-stamp span { font-size: 14px; font-weight: 700; max-width: 84px; }
+@media (pointer: coarse) { .kt-song-hint kbd { display: none; } }
+@media (max-height: 480px) and (min-width: 641px) {
+  .kt-ui .kt-song { padding: 5px 10px 9px; gap: 4px; }
+  .kt-song-title { font-size: 15px; }
+  .kt-song-hint { font-size: 14px; }
+  .kt-song-track { height: 54px; }
 }
+:where(html:not([data-kurangi-gerak])) .kt-song-ring[data-hit] { animation: kt-ring .18s var(--out); }
+:where(html:not([data-kurangi-gerak])) .kt-song-word[data-pop] { animation: kt-word .3s var(--out); }
+:where(html:not([data-kurangi-gerak])) .kt-song .kt-stamp { animation: kt-stamp .32s var(--out); }
 @keyframes kt-ring { from { transform: scale(1.22); } }
 @keyframes kt-word { from { transform: translateY(10px) scale(1.3); } }
 @keyframes kt-stamp { from { transform: rotate(-30deg) scale(1.9); opacity: 0; } }
-.kt-song-slot { width: 100%; display: grid; justify-items: center; pointer-events: auto; }
-.kt-song-slot:not(:has(> :not([hidden]))) { display: none; }
-@media (pointer: coarse) { .kt-play:not([data-riding]) .kt-stamina { flex-basis: auto; justify-items: end; } .kt-play:not([data-riding]) :is(.kt-stamina i, .kt-spirit) { width: 140px; } .kt-song-hint kbd { display: none; } }
-.kt-bottom:has(.kt-song:not([hidden])) .kt-actions { min-height: 106px; align-content: flex-start; }
-@media (max-height: 480px) and (min-width: 641px) { .kt-song-slot { flex: 1; width: auto; min-width: 0; } .kt-bottom:has(.kt-song:not([hidden])) .kt-actions { flex: none; } }
-@media (pointer: coarse) { .kt-bottom:has(.kt-song:not([hidden])) .kt-actions { min-height: 132px; } }

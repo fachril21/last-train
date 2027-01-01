@@ -53,9 +53,8 @@ describe('melodi stasiun', () => {
 /** Sesi dengan pemain berdiri di pintu rel yang ditunjuk panduan, jauh sebelum kereta datang. */
 function onPlatform(): Session {
   for (let seed = 1; seed < 60; seed++) {
-    const s = Session.create(city, 'perjalanan', seed, null);
-    s.choose('0');
-    const id = s.guide().trackId!, track = city.plan(s.journey.station).platforms.flatMap((p) => p.tracks).find((t) => t.id === id)!;
+    const s = Session.create(city, 'perjalanan', seed, null, 3);
+    const id = s.answer().trackId!, track = city.plan(s.journey.station).platforms.flatMap((p) => p.tracks).find((t) => t.id === id)!;
     const next = nextDeparture(city.stopsAt.get(s.journey.station)!.find((x) => x.way.id === id)!, s.journey.time, s.trip.delay)!;
     if (next.arr - s.journey.time < 240) continue;
     s.journey = { ...s.journey, pos: track.doors[4]! };
@@ -78,7 +77,6 @@ describe('menunggu', () => {
   });
   test('di aula atau di rel lain waktu tidak dipercepat', () => {
     const s = Session.create(city, 'perjalanan', 7, null);
-    s.choose('0');
     run(s, 3);
     expect(s.journey.waiting).toBe(false);
   });

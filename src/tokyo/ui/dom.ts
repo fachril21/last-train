@@ -54,26 +54,18 @@ export function keyed(node: Element): (key: string, build: () => readonly Child[
 }
 
 const ICONS = {
-  hp: 'M7 2h10v20H7zM10.5 19h3',
   atas: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
-  suara: 'M4 9v6h4l5 4V5L8 9zM16 9q2 3 0 6M18.5 6.5q4 5.5 0 11',
-  bisu: 'M4 9v6h4l5 4V5L8 9zM16.5 9.5l5 5M21.5 9.5l-5 5',
+  jeda: 'M8 5v14M16 5v14',
   tutup: 'M5 5l14 14M19 5L5 19', tambah: 'M12 5v14M5 12h14', kurang: 'M5 12h14',
   kiri: 'M15 5l-7 7 7 7', kanan: 'M9 5l7 7-7 7',
   lari: 'M15 4.5h.1M6 11l4-3 4 1.5 2 3.5h3M12 9.5l-2 5 4 2.5-1 5M10 15l-2 3H4',
   rute: 'M6 4v9a4 4 0 0 0 4 4h9M15 13l4 4-4 4',
   semua: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
-  awas: 'M12 3L2.5 20h19zM12 10v4M12 17h.1',
-  ulang: 'M19 9a8 8 0 1 0 1 5M20 3v6h-6',
 } as const;
 export type IconName = keyof typeof ICONS;
 
 export function icon(name: IconName): SVGSVGElement {
   return s('svg', { viewBox: '0 0 24 24', class: 'kt-icon', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
-}
-export function setIcon(button: HTMLElement, name: IconName): void {
-  const path = button.querySelector('svg.kt-icon path');
-  if (path) setAttr(path, 'd', ICONS[name]);
 }
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -83,9 +75,4 @@ export function clock(time: number): string {
   const minutes = Math.floor(time / 60);
   return `${two(Math.floor(minutes / 60) % 24)}:${two(minutes % 60)}`;
 }
-export function span(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  return total >= 3600 ? `${Math.floor(total / 3600)}j ${two(Math.floor(total / 60) % 60)}m` : `${Math.floor(total / 60)}:${two(total % 60)}`;
-}
 export const minutesBetween = (a: number, b: number): number => Math.round((b - a) / 60);
-export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;

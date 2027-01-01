@@ -21,6 +21,7 @@ function cut(m: THREE.Material, near: Near): void {
   const before = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
+    if (s.fragmentShader.includes('uniform vec4 uBadan')) return; // bahan turunan yang memanggil bahan asalnya sudah dilubangi di sana
     Object.assign(s.uniforms, BODY);
     s.fragmentShader = `uniform vec4 uBadan; uniform float uJauh; uniform float uLensa;\n${s.fragmentShader.replace('void main() {', CUT(near))}`;
   };

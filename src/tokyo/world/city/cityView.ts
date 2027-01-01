@@ -12,7 +12,7 @@ import { createBlocks, createFacadeMaterial, createKitMaterial } from './materia
 import { buildLandmarkKit, createClearance, layMiniature, type Miniature } from './miniature.ts';
 import { createNetwork } from './paths.ts';
 import { createProjection } from './proj.ts';
-import { createRibbons } from './ribbons.ts';
+import { createRibbons, type RouteLeg } from './ribbons.ts';
 import { createRig } from './rig.ts';
 
 export interface CityView {
@@ -20,7 +20,8 @@ export interface CityView {
   readonly camera: THREE.PerspectiveCamera;
   update(time: number, dt: number, trains: readonly TrainSpot[]): void;
   focus(ids: readonly string[] | null): void;
-  showRoute(legs: readonly { readonly lineId: string; readonly stops: readonly string[] }[] | null): void;
+  /** mine: pita warna jalur. best: garis putus putih di sampingnya. */
+  showRoute(mine: readonly RouteLeg[] | null, best?: readonly RouteLeg[] | null): void;
   setMarkers(m: readonly Marker[]): void;
   resize(w: number, h: number): void;
   dispose(): void;
@@ -63,7 +64,7 @@ export function createCityView(stations: readonly Station[], lines: readonly Lin
       trains.update(list, widen.value);
     },
     focus(ids) { rig.focus(ids?.flatMap((id) => network.spots.get(id) ?? []) ?? null); },
-    showRoute(legs) { ribbons.setRoute(legs); dots.setRoute(legs ? new Set(legs.flatMap((l) => l.stops)) : null); },
+    showRoute(mine, best = null) { ribbons.setRoute(mine, best); dots.setRoute(mine || best ? new Set([...(mine ?? []), ...(best ?? [])].flatMap((l) => l.stops)) : null); },
     setMarkers(list) { markers.set(list); },
     resize(w, h) { rig.resize(w, h); height.value = h; markers.resize(h); },
     dispose() { markers.dispose(); ground.texture.dispose(); disposeTree(scene); scene.clear(); },

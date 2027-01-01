@@ -4,7 +4,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', (e) => console.log('ERROR', e.message));
 await page.goto(`${process.argv[2] ?? 'http://127.0.0.1:5173'}/?debug&seed=${process.argv[3] ?? 11}`); await page.waitForFunction(() => window.kt);
-await page.getByRole('button', { name: /Perjalanan/ }).click(); await page.waitForTimeout(1500); await page.evaluate(() => kt.choose('0')); await page.waitForTimeout(700);
+await page.getByRole('button', { name: /Perjalanan/ }).click(); await page.waitForTimeout(1500); await page.evaluate(() => kt.choose()); await page.waitForTimeout(700);
 await page.keyboard.press('KeyM'); await page.waitForTimeout(500); await page.screenshot({ path: 'test-results/shots/hp-tengah.png' }); await page.keyboard.press('Escape');
 const put = (under) => page.evaluate((under) => { const s = kt.session, p = kt.city.plan(s.journey.station).platforms.find((q) => q.service.line.underground === under); if (p) s.journey = { ...s.journey, pos: p.tracks[0].doors[5], path: [] }; return !!p; }, under);
 console.log('bawah tanah', await put(true)); await page.waitForTimeout(900); await page.screenshot({ path: 'test-results/shots/bawah-tanah.png' });

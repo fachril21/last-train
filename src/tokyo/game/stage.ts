@@ -12,14 +12,18 @@ import { type Character, createCharacter } from '../people/index.ts';
 import type { DepartureRow } from '../world/station/index.ts';
 import { type TrainView, createRideView, createTrainView } from '../world/train/index.ts';
 import { type Clear, HANDOVER, type RideState, clearRange, gapTo, shiftClear } from '../world/train/ride/index.ts';
+import type { Gotokuji } from '../world/gotokuji/index.ts';
+import { siapkanBayangan, suasanaLama } from '../world/gotokuji/suasana.ts';
 import { skyAt } from '../world/sky.ts';
 import { FollowCamera } from './camera.ts';
 import type { Guide } from './guide.ts';
 import { insideCar, yawToStairs } from './orbit.ts';
-import { type Place, PlaceBuilder, partsOf } from './place.ts';
+import type { Mutu } from './kualitas.ts';
+import { type Place, PlaceBuilder, TOON_STATION, partsOf } from './place.ts';
 import { softFloor, turnTo } from './sela.ts';
 import type { GhostSample } from './storage.ts';
 import { aimAt, seeThrough } from './tembus.ts';
+import { shade, unggah } from './unggah.ts';
 import { Transit } from './transit.ts';
 
 const SWAP = 8, MAX_TRAINS = 4, DOOR_SECONDS = 5, AISLE_PACE = 5, WALK_PACE = 4,
@@ -28,7 +32,7 @@ const SWAP = 8, MAX_TRAINS = 4, DOOR_SECONDS = 5, AISLE_PACE = 5, WALK_PACE = 4,
   PLATFORM_PULL = 0.048, // meter per detik game kuadrat; dari peron waktu berjalan 5x, jadi di layar ini terlihat seperti pengereman biasa
   SOFT_STEP = 0.24, SOFT_VIEW = 1.2, // meter: ujung tangga dibulatkan. Badan paling jauh 3 cm dari anak tangganya, kamera boleh lebih
   TRAIN_SOON = 8, TRAIN_NEAR = 14, NEAR_LENS = 1.6, WALL_FADE = 0.9, STEP_SECONDS = 1.1, // detik game sebelum kereta lewat; meter dari pemain; orang di depan lensa larut
-  WARM_STATION: StationId = 'ueno', NOON = 43_200, LAMP_LIGHT = 1.5, LAMP_SUN = 0.6;
+  WARM_STATION: StationId = 'ueno', NOON = 43_200, LAMP_LIGHT = 1.5, LAMP_SUN = 0.6, TRAIN_LIT = 1.3, TITLE_LOADS = [0.3, 0.6, 0.5, 0.2];
 
 /** Geseran stasiun di depan ke tempatnya, dilihat dari koordinat stasiun sekarang. */
 interface Shift { readonly x: number; readonly y: number; readonly z: number }
@@ -38,7 +42,7 @@ const NO_SHIFT: Shift = { x: 0, y: 0, z: 0 };
 export class Stage {
   readonly scene = new THREE.Scene();
   readonly view = new FollowCamera();
-  private readonly hero: Character = createCharacter({ look: 'dimas', seed: 1 });
+  private hero: Character = createCharacter({ look: 'dimas', seed: 1 });
   private readonly ghost: Character = createCharacter({ look: 'bayangan', seed: 2 });
   private readonly rideView = createRideView();
   private readonly trains = new Map<string, TrainView>();
@@ -48,10 +52,11 @@ export class Stage {
   private readonly eyeAt = new THREE.Vector3(); // yang diikuti kamera: seperti at, tapi ujung tangganya lebih landai
   private walks = false;
   private readonly ghostAt = new THREE.Vector3();
+  private toon: Gotokuji | null = null; // Gotokuji bergaya baru dan tokoh utamanya, kalau sudah siap
   private place: Place | null = null;
   private ahead: Place | null = null; // stasiun berikutnya, dilihat dari dalam kereta
   private next: PlaceBuilder | null = null;
-  private warm: THREE.Object3D[] = [];
+  private warm: readonly THREE.Object3D[] = []; // sengaja tidak pernah dilepas
   private heading = 0;
   private travelled = 0;
   private wasRiding = false;
@@ -61,35 +66,54 @@ export class Stage {
   private guideKey = '';
 
   constructor(public city: City) {
-    this.sun.position.set(40, 80, 30);
-    this.scene.add(this.hemi, this.sun, this.hero.group, this.ghost.group, this.rideView.group);
+    this.sun.position.copy(SUN_AT); siapkanBayangan(this.sun, 2048);
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.hero.group, this.ghost.group, this.rideView.group);
     this.scene.fog = new THREE.Fog(0x000000, 60, 420);
     this.scene.onBeforeRender = (renderer, _scene, camera) => aimAt(renderer, camera, (this.walks || this.view.gliding) && !this.top ? this.hero.group.position : null, this.view.gliding ? this.view.crossing * WALL_FADE : 0);
   }
 
   setTop(on: boolean): void { this.top = on; this.place?.view.setTopView(on); this.ahead?.view.setTopView(on); }
 
-  reset(): void { this.reach(); this.leave(); this.next?.dispose(); this.next = null; this.wasRiding = false; this.stood = null; this.transit = null; this.view.cut(); for (const t of this.trains.values()) this.dropTrain(t); this.trains.clear(); }
+  reset(): void { this.sunny = null; this.reach(); this.leave(); this.next?.dispose(); this.next = null; this.wasRiding = false; this.stood = null; this.transit = null; this.view.cut(); this.dress(); for (const t of this.trains.values()) this.dropTrain(t); this.trains.clear(); }
 
-  /** Siapkan semua shader sebelum pemain butuh. Satu stasiun dan satu kereta disimpan selamanya: kalau semua material dibuang, GPU harus mengompilasi ulang. */
-  prewarm(renderer: THREE.WebGLRenderer): void {
-    if (this.warm.length) return;
-    const place = new PlaceBuilder(this.city, WARM_STATION, true, NOON, null).finish();
-    const trains = [false, true].map((underground) => createTrainView({ color: '#888888', letter: 'A', kind: 'lokal', underground, seed: 1 }));
+  /** Dipanggil setelah semua bagiannya ada di GPU. Badan baru dipakai mulai layar berikutnya, tidak pernah berganti di depan mata. */
+  adopt(toon: Gotokuji): void { this.toon = toon; }
+  get toonSiap(): boolean { return this.toon !== null; }
+  async upload(renderer: THREE.WebGLRenderer, toon: Gotokuji, jeda: () => Promise<void>): Promise<void> {
+    const crowd = toon.crowd(this.city.plan(TOON_STATION), { count: 12, seed: 1 }); // tidak dilepas, supaya shadernya tetap ada
+    clear({ view: toon.view, crowd });
+    await unggah(renderer, { scene: this.scene, camera: this.view.camera, hemi: this.hemi, sun: this.sun }, [toon.view.group, toon.around.group, toon.suasana.langit, toon.tokoh.group, crowd.group], jeda);
+  }
+  setMutu(mutu: Mutu): void {
+    const { shadow } = this.sun, isNew = shadow.mapSize.x !== mutu.bayangan;
+    this.mutu = mutu; shadow.mapSize.set(mutu.bayangan, mutu.bayangan);
+    if (isNew) { shadow.map?.dispose(); shadow.map = null; }
+  }
+  private mutu: Mutu = { rasio: 1, bayangan: 2048, selang: 1, orang: 1 };
+  private frame = 0;
+  private dress(): void {
+    const { toon } = this;
+    if (!toon || this.hero === toon.tokoh) return;
+    this.scene.remove(this.hero.group); this.hero.dispose();
+    this.hero = toon.tokoh; this.scene.add(this.hero.group);
+  }
+
+  /** Siapkan semua shader sebelum pemain butuh, sepotong demi sepotong. Satu stasiun dan satu kereta disimpan selamanya: kalau semua material dibuang, GPU harus mengompilasi ulang. */
+  async prewarm(renderer: THREE.WebGLRenderer, jeda: () => Promise<void>): Promise<void> {
+    const builder = new PlaceBuilder(this.city, WARM_STATION, true, NOON, null);
+    while (!builder.step()) await jeda();
+    const place = builder.finish(), trains = [false, true].map((underground) => createTrainView({ color: '#888888', letter: 'A', kind: 'lokal', underground, seed: 1 }));
     trains[1]!.setInside(true);
     trains.forEach(clip);
     clear(place);
-    this.warm = [...partsOf(place).map((p) => p.group), ...trains.map((v) => v.group)];
-    this.scene.add(...this.warm);
-    const shown = this.rideView.group.visible;
-    this.rideView.group.visible = true;
-    renderer.compile(this.scene, this.view.camera);
-    this.rideView.group.visible = shown;
-    this.scene.remove(...this.warm);
+    this.warm = [...partsOf(place), ...trains].map((v) => v.group);
+    for (const g of [...this.warm, this.rideView.group, this.hero.group, this.ghost.group]) { await jeda(); await renderer.compileAsync(g, this.view.camera, this.scene); }
+    await unggah(renderer, { scene: this.scene, camera: this.view.camera, hemi: this.hemi, sun: this.sun }, [this.rideView.group, ...trains.map((t) => t.group)], jeda); // pemakaian pertama shader juga lama: tanpa ini tersendat saat naik
   }
 
   private leave(): void {
     if (!this.place) return;
+    if (this.place.toon) { this.place.view.setDepartures([]); this.place.view.highlight(null, null); } // stasiun ini disimpan, isi kunjungan lama jangan terbawa
     for (const part of partsOf(this.place)) { this.scene.remove(part.group); part.dispose(); }
     this.place = null;
     this.guideKey = '';
@@ -109,7 +133,7 @@ export class Stage {
 
   /** Cicil stasiun berikutnya. */
   private prepare(id: StationId, full: boolean, time: number, wayId: string | null): void {
-    if (this.next?.id !== id || (full && !this.next.full)) { this.next?.dispose(); this.next = new PlaceBuilder(this.city, id, full, time, wayId); return; }
+    if (this.next?.id !== id || (full && !this.next.full)) { this.next?.dispose(); this.next = new PlaceBuilder(this.city, id, full, time, wayId, this.toon, this.mutu.orang); return; }
     this.next.step();
   }
 
@@ -120,6 +144,7 @@ export class Stage {
     made.setDestination(track.toward);
     made.setHeadlight(track.dir);
     clip(made);
+    shade(made, this.shaded);
     this.trains.set(track.id, made);
     this.scene.add(made.group);
     return made;
@@ -131,7 +156,7 @@ export class Stage {
   }
 
   /** Stasiun dan kereta selalu berlampu, jadi orang di dalamnya tidak boleh ikut gelap saat malam. */
-  private lights(time: number, underground: boolean): void {
+  private lights(time: number, underground: boolean, kamera: THREE.Camera = this.view.camera): void {
     const sky = skyAt(time), fog = this.scene.fog as THREE.Fog;
     this.hemi.color.copy(sky.horizon).lerp(WHITE, 0.8);
     this.hemi.intensity = underground ? 1.5 : Math.max(LAMP_LIGHT, sky.ambient * 1.6);
@@ -140,11 +165,50 @@ export class Stage {
     fog.color.copy(underground ? TUNNEL : sky.horizon);
     fog.near = underground ? 30 : 90; fog.far = underground ? 160 : 520;
     this.scene.background = fog.color;
+    this.mood(time, kamera);
+  }
+  /** Gotokuji membawa matahari, langit, dan bayangannya sendiri; di tempat lain semuanya mati. */
+  private mood(time: number, kamera: THREE.Camera): void {
+    const { toon, sun } = this, here = toon && [this.ahead, this.place].find((p) => p?.toon), isOn = Boolean(here);
+    if (toon && isOn !== this.sunny) {
+      this.sunny = isOn; sun.shadow.intensity = isOn ? 1 : 0; toon.tokoh.bayangan.visible = true;
+      if (isOn) { toon.suasana.masuk(time); this.scene.add(toon.suasana.langit); } else { suasanaLama(); toon.suasana.langit.removeFromParent(); sun.position.copy(SUN_AT); sun.target.position.set(0, 0, 0); }
+    }
+    const shaded = isOn && !this.rideView.group.visible; // dari dalam, bayangan atap kereta akan menggelapkan penumpangnya
+    if (shaded !== this.shaded) { this.shaded = shaded; for (const t of this.trains.values()) shade(t, shaded); }
+    if (!toon || !here) return;
+    sun.shadow.intensity = 1 - skyAt(time).lamps; // malam: cahaya bulan terlalu lemah untuk bayangan, tanpa ini kereta berbercak terang
+    toon.suasana.waktu(time, here.view.group.position, this.scene.fog as THREE.Fog);
+    toon.suasana.langit.visible = !this.rideView.group.visible;
+    if (this.place === here && !this.rideView.group.visible) { this.hemi.intensity *= TRAIN_LIT; sun.intensity *= TRAIN_LIT; } // badan kereta seterang bahan toon di sekitarnya
+    sun.shadow.needsUpdate = this.frame++ % this.mutu.selang === 0;
+    if (sun.shadow.needsUpdate) toon.suasana.sorot(sun, this.hero.group.position, kamera.getWorldDirection(this.gaze));
+  }
+  private sunny: boolean | null = null; // null: suasana belum pernah dipasang untuk tokoh baru
+  private shaded = false;
+  private readonly gaze = new THREE.Vector3();
+
+  /** Gotokuji untuk layar judul (latar-judul.ts): tempat, cahaya, dan tokoh yang sama, tanpa perjalanan. Hanya kalau toonSiap; reset() membereskannya. */
+  pajang(time: number, dt: number, kamera: THREE.Camera, tokoh: Point & { readonly yaw: number }, kereta: { readonly geser: number; readonly pintu: number }): void {
+    this.dress();
+    this.walks = true; // yang lewat tepat di depan lensa larut
+    this.enter(TOON_STATION, true, time, null);
+    const { plan, view, around, crowd } = this.place!, p = plan.platforms[0]!, track = p.tracks[0], car = this.train(track), loads = TITLE_LOADS;
+    around.setRiding(false); around.group.visible = true;
+    this.rideView.group.visible = this.ghost.group.visible = false;
+    cutAt(null);
+    this.hero.group.position.set(tokoh.x, p.y, tokoh.z); this.hero.group.rotation.y = tokoh.yaw;
+    this.hero.update(dt, { speed: 0, sitting: false, running: false });
+    this.lights(time, false, kamera);
+    car.setInside(false); car.setPassengers(loads); car.setDoors(kereta.pintu, track.side === 1 ? -1 : 1);
+    car.group.position.set(track.x, p.y, p.trainZ0 + kereta.geser);
+    crowd.update(dt, { player: kamera.position, clear: 3.9, openTracks: kereta.pintu > 0.5 ? [track.id] : [], loads: { [track.id]: loads } });
+    view.update(time, dt, kamera.position); around.update(time, dt);
   }
 
   /** j: keadaan di antara dua langkah aturan (sela.ts). aim: arah yang ditahan pemain, di koordinat dunia. */
   update(trip: Trip, j: Journey, guide: Guide, rows: () => DepartureRow[], ghost: readonly GhostSample[], aim: Point, dt: number): void {
-    if (j.ride) this.riding(trip, j, guide, dt); else this.walking(trip, j, guide, rows, ghost, aim, dt);
+    if (j.ride) this.riding(trip, j, dt); else this.walking(trip, j, guide, rows, ghost, aim, dt);
     this.view.settle(dt, this.hero.group.position);
     this.walks = j.ride === null;
     this.wasRiding = j.ride !== null;
@@ -213,8 +277,8 @@ export class Stage {
     this.clearView();
     this.hero.update(dt, { speed: Math.min(speed, 7), sitting: false, running: j.running && !inDoor });
     crowd.update(dt, { player: j.pos, vel: j.vel, openTracks: open, loads: full });
-    const key = `${guide.help}|${guide.trackId}|${guide.exit}`;
-    if (key !== this.guideKey) { view.highlight(guide.help ? guide.trackId : null, guide.help ? guide.exit : null); this.guideKey = key; }
+    const key = `${guide.trackId}|${guide.exit}`;
+    if (key !== this.guideKey) { view.highlight(guide.trackId, guide.exit); this.guideKey = key; }
     view.setDepartures(rows());
     view.update(j.time, dt, this.view.camera.position);
     around?.update(j.time, dt);
@@ -246,14 +310,15 @@ export class Stage {
   }
 
   /** Dari dalam: kereta bergerak menurut jarak dan jadwal sebenarnya. Stasiun yang ditinggalkan, kota, dan stasiun yang dituju tampil bersamaan. */
-  private riding(trip: Trip, j: Journey, guide: Guide, dt: number): void {
+  private riding(trip: Trip, j: Journey, dt: number): void {
     const ride = j.ride!, { line } = ride.way.service, now = currentCall(trip, ride), next = callOf(ride.way, ride.run, ride.index + 1, trip.delay);
     if (this.ahead?.id === now.station) this.reach();
     const here = this.berth(now.station, ride.way.id), move = next && j.time > now.dep ? leaving(this.city, now, trip.delay, j.time) : null;
     const { track } = here, base = here.platform.trainZ0 + track.dir * (move?.done ?? 0), train = this.train(track), open = j.time >= now.arr && j.time < now.dep;
     if (gapTo(here.clear, base) < HANDOVER) this.enter(now.station, false, j.time, ride.way.id); else this.leave();
+    if (this.guideKey) { this.place?.view.highlight(null, null); this.guideKey = ''; } // panah petugas padam begitu naik
     const there = next && this.berth(next.station, ride.way.id), dz = there && move ? base + track.dir * move.left - there.platform.trainZ0 : 0, clear2 = there && move ? shiftClear(there.clear, dz) : null;
-    if (next && there && clear2) this.approach(next.station, ride.alight || next.station === guide.alightAt, gapTo(clear2, base) < HANDOVER, { x: track.x - there.track.x, y: here.platform.y - there.platform.y, z: dz }, j.time, ride.way.id);
+    if (next && there && clear2) this.approach(next.station, gapTo(clear2, base) < HANDOVER, { x: track.x - there.track.x, y: here.platform.y - there.platform.y, z: dz }, j.time, ride.way.id);
     this.lastTrack = track.id;
     this.keepOnly(new Set([track.id]));
     cutAt(null);
@@ -281,11 +346,11 @@ export class Stage {
     return { plan, platform, track: platform.tracks.find((t) => t.id === wayId)!, clear: clearRange(plan, platform) };
   }
 
-  /** Siapkan stasiun di depan sedikit demi sedikit, lalu tampilkan saat masih tertutup kabut. */
-  private approach(id: StationId, full: boolean, visible: boolean, at: Shift, time: number, wayId: string): void {
+  /** Siapkan stasiun di depan, selalu lengkap karena pemain boleh turun di mana saja, sedikit demi sedikit, lalu tampilkan saat masih tertutup kabut. */
+  private approach(id: StationId, visible: boolean, at: Shift, time: number, wayId: string): void {
     if (!this.ahead) {
-      if (!visible) { this.prepare(id, full, time, wayId); return; }
-      if (this.next?.id !== id) this.prepare(id, full, time, wayId);
+      if (!visible) { this.prepare(id, true, time, wayId); return; }
+      if (this.next?.id !== id) this.prepare(id, true, time, wayId);
       this.ahead = this.next!.finish();
       this.ahead.view.setTopView(this.top);
       this.next = null;
@@ -397,9 +462,9 @@ function stairYaws(p: Platform): number[] {
   return p.closed === 'dekat' && far.length ? far : [hall, ...far];
 }
 /** Stasiun dan orangnya boleh dilubangi saat menutupi pemain. */
-function clear(place: Place): void { seeThrough(place.view.group); seeThrough(place.crowd.group, NEAR_LENS); }
+function clear(place: Pick<Place, 'view' | 'crowd'>): void { seeThrough(place.view.group); seeThrough(place.crowd.group, NEAR_LENS); }
 function clip(train: TrainView): void {
   seeThrough(train.group, 'gerbong');
   train.group.traverse((o) => { if (o instanceof THREE.Mesh) (o.material as THREE.Material).clippingPlanes = [CUT]; });
 }
-const RAY = new THREE.Raycaster(), WHITE = new THREE.Color(0xffffff), TUNNEL = new THREE.Color(0x14161f), OUTSIDE: Point = { x: -999, z: -999 };
+const SUN_AT = new THREE.Vector3(40, 80, 30), RAY = new THREE.Raycaster(), WHITE = new THREE.Color(0xffffff), TUNNEL = new THREE.Color(0x14161f), OUTSIDE: Point = { x: -999, z: -999 };

@@ -1,0 +1,39 @@
+/* Buramnya dipasang seketika: jeda tidak boleh jadi waktu membaca papan. Pengaturan memakai buram yang sama. */
+:is(.m-jeda, .m-pengaturan) { background: rgb(20 32 58 / .34); -webkit-backdrop-filter: blur(18px) saturate(1.15); backdrop-filter: blur(18px) saturate(1.15); }
+.m-jeda { display: flex; align-items: center; overflow: hidden; }
+
+/* Celah gerbang tiket di sisi layar. Menutupi ujung karcis, jadi karcisnya tampak masih terjepit. */
+.m-jeda-celah { position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 44px; height: 524px; border-radius: 0 18px 18px 0; background: linear-gradient(90deg, #24594d 0 29px, #14203a 29px 35px, #f2c230 35px); box-shadow: 0 0 0 2px var(--tinta), 0 6px 0 1px var(--tinta), 12px 0 0 -2px rgb(20 32 58 / .25); }
+.m-jeda-celah::before, .m-jeda-celah::after { content: ""; position: absolute; left: 9px; width: 11px; height: 11px; border-radius: 50%; background: #17382f; box-shadow: inset 0 2px 0 #0d231d; }
+.m-jeda-celah::before { top: 18px; }
+.m-jeda-celah::after { bottom: 18px; }
+
+.m-jeda .m-karcis { width: calc(100% - 100px); max-width: 1090px; height: 424px; margin-left: 20px; grid-template-columns: minmax(0, 1fr) 316px; filter: drop-shadow(0 -2px 0 var(--tinta)) drop-shadow(2px 0 0 var(--tinta)) drop-shadow(0 6px 0 var(--tinta)); }
+.m-jeda .m-karcis > * { background: radial-gradient(circle at 50% 100%, #0000 9px, #e6e7da 9px 10.5px, #0000 10.5px) 0 0 / 26px 13px, var(--kertas); }
+.m-jeda .m-karcis-badan { display: grid; grid-template-rows: auto auto 1fr auto; row-gap: 20px; padding: 22px 32px 26px 58px; border-radius: 0; }
+.m-jeda-kepala { display: flex; justify-content: space-between; border-bottom: 2.5px solid var(--tinta); font-size: 16px; line-height: 34px; white-space: pre; }
+.m-jeda-dari { display: flex; align-items: baseline; gap: 9px; font-size: 18px; }
+.m-jeda-dari b { font-size: 24px; }
+.m-jeda-dari span:last-child { margin-left: auto; color: var(--tinta-2); }
+.m-jeda-ke { display: flex; flex-wrap: wrap; align-items: baseline; align-self: center; gap: 0 14px; font-size: clamp(64px, 9.4vw, 122px); line-height: 1; letter-spacing: -.02em; }
+.m-jeda-ke svg { width: .34em; flex: none; fill: var(--jalur); }
+.m-jeda-ke span { font-size: .36em; letter-spacing: 0; white-space: nowrap; }
+.m-jeda dl { display: flex; align-items: flex-end; gap: 36px; }
+.m-jeda dt { font-size: 16px; color: var(--tinta-2); }
+.m-jeda dd { font-weight: 700; font-size: 44px; line-height: 1.05; white-space: nowrap; }
+.m-jeda dd small { font-size: 20px; }
+.m-jeda-henti { margin-left: auto; padding-left: 14px; border-left: 5px solid var(--aman); }
+.m-jeda .m-jeda-henti dt { color: var(--tinta); font-weight: 700; }
+.m-jeda .m-jeda-henti dd { font-size: 16px; font-weight: 400; line-height: 1.3; }
+
+.m-jeda .m-karcis-potong { padding: 26px 28px 30px 32px; transform-origin: 0 100%; transition: transform var(--cepat); }
+.m-jeda [data-sobek] .m-karcis-potong { transform: translateX(16px) rotate(1.6deg); }
+.m-karcis-potong > div { height: 100%; display: flex; flex-direction: column; gap: 18px; }
+.m-karcis-potong > div[hidden] { display: none; }
+.m-jeda :is(h1, h2) { font-size: 52px; line-height: 1; letter-spacing: -.01em; }
+.m-jeda h2 { font-size: 34px; }
+.m-jeda .m-karcis-potong p { font-size: 17px; }
+.m-jeda .m-tombol { width: 100%; padding: 10px 18px 8px; justify-content: space-between; }
+.m-jeda .m-tombol-utama { min-height: 64px; font-size: 24px; }
+.m-jeda :is(h1, #mj-akibat) + .m-tombol { margin-top: auto; }
+.m-jeda .kt-icon { width: 20px; fill: none; stroke: currentColor; stroke-width: 2.6; }

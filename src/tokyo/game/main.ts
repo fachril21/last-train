@@ -16,46 +16,59 @@ import type { Mode } from '../ui/model.ts';
 import { createCityView } from '../world/city/index.ts';
 import { announcementFor } from './announce.ts';
 import { createControls } from './controls.ts';
+import { isUseful, primaryOf } from './guide.ts';
+import { type Screen, type Situation, frameTime, onEscape, onLeave } from './henti.ts';
 import { type Signal, Session } from './session.ts';
+import type { Trip } from '../core/trips.ts';
+import { Kualitas } from './kualitas.ts';
+import { LatarJudul } from './latar-judul.ts';
 import { crowdAt } from './place.ts';
 import { between } from './sela.ts';
+import { onSettings, readSettings, reducedMotion, toggleMute } from './setelan.ts';
+import { siapkan } from './siapkan.ts';
 import { SongPlayer } from './song-player.ts';
 import { Stage } from './stage.ts';
-import { readProgress, saveProgress } from './storage.ts';
+import { dailyResult, readProgress, saveProgress } from './storage.ts';
 import { trainsNow } from './trains-map.ts';
-import { departureRows, moodAt, playView, rivalView, tripCard } from './views.ts';
+import { departureRows, moodAt, playView, rivalStation, tripCard } from './views.ts';
 
-const STEP = 1 / 60, MAX_FRAME = 0.1, UI_EVERY = 0.1, TITLE_TIME = 19.6 * 3600, TITLE_SPEED = 30, SLOW_FRAME = 0.026;
-type Screen = 'judul' | 'rencana' | 'main' | 'hasil';
+const STEP = 1 / 60, UI_EVERY = 0.1, CITY_TIME = 19.6 * 3600, CITY_WARM = 2; // judul tampil dulu, baru kotanya disiapkan supaya HP terbuka tanpa tersendat
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!, root = document.querySelector<HTMLElement>('#ui')!;
 const params = new URLSearchParams(location.search), debug = params.has('debug');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true;
 renderer.localClippingEnabled = true; // kereta dipotong di mulut terowongan bawah aula
-let ratio = Math.min(window.devicePixelRatio, 1.5);
 const city = createCity(STATIONS, LINES), cityView = createCityView(STATIONS, LINES), stage = new Stage(city), audio = createAudio();
-let screen: Screen = 'judul', session: Session | null = null, phoneOpen = false, topView = false, muted = false;
+const kualitas = new Kualitas(window.devicePixelRatio, () => resize());
+let screen: Screen = 'judul', session: Session | null = null, phoneOpen = false, topView = false;
+let paused = false, leaving = false, stale = false; // leaving: jeda begitu pintu transisi terbuka. stale: gambar beku harus digambar ulang
 let before: Journey | null = null, aim: Point = { x: 0, z: 0 }; // keadaan sebelum langkah aturan terakhir, dan arah yang ditahan pemain
-let pending: Pick<Input, 'action' | 'target' | 'car'> = {}, stored = 0, sinceUi = 0, titleTime = TITLE_TIME, stepsHeard = 0, slow = 0;
+let pending: Pick<Input, 'action' | 'target' | 'car'> = {}, stored = 0, sinceUi = 0, stepsHeard = 0, titleFrames = 0;
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-const queue = (next: typeof pending) => { if (screen === 'main' && !phoneOpen && !skipView.active) pending = { ...pending, ...next }; };
+const queue = (next: typeof pending) => { if (screen === 'main' && !paused && !phoneOpen && !skipView.active) pending = { ...pending, ...next }; };
 
 const ui = createUi(root, { stations: STATIONS, lines: LINES }, {
   start: (mode, code) => begin(mode, code),
-  chooseRoute, replan: () => { session?.replan(); showPhone(); }, openPhone: setPhone,
-  primary, wait: () => queue({ action: 'wait' }), rest: () => queue({ action: 'rest' }), changeCar: (car) => queue({ car }), help: () => { if (session) session.help = true; }, ridePace: setPace, skip, toggleTop, mute: toggleMute,
+  depart, openPhone: setPhone,
+  primary, wait: () => queue({ action: 'wait' }), rest: () => queue({ action: 'rest' }), changeCar: (car) => queue({ car }), ridePace: setPace, skip, toggleTop, mute: toggleMute, pause: () => { if (onEscape(situation()) === 'jeda') pause(); }, resume, unlockSound: () => audio.unlock(),
   retry: () => session && open(new Session(city, session.trip, session.mode, session.challenge)),
-  next: () => begin(session?.mode === 'terakhir' ? 'terakhir' : 'perjalanan'), title: showTitle,
+  next: () => begin(session?.mode === 'terakhir' ? 'terakhir' : 'perjalanan'), title: showTitle, stampSound: () => audio.stamp(),
 });
+const latar = new LatarJudul(stage, root.querySelector<HTMLElement>('.kt-judul-gantungan')!);
 const skipView = createSkip(root.firstElementChild!);
 const song = new SongPlayer(createSongView(ui.songSlot, () => song.tap()), audio);
 const stickView = createStickView(root);
 let touch = matchMedia('(pointer: coarse)').matches;
 addEventListener('pointerdown', (e) => { touch ||= e.pointerType === 'touch'; }, { capture: true });
-const controls = createControls(canvas, () => session?.journey.ride != null, {
+const controls = createControls(canvas, () => session?.journey.ride != null, () => ui.covered, {
   primary, skip, wait: () => { if (session?.journey.ride) setPace(readProgress().pace === 1 ? 5 : 1); else queue({ action: 'wait' }); }, beat: () => { if (song.active) song.tap(); else queue({ action: 'wait' }); }, phone: () => setPhone(!phoneOpen), top: toggleTop, car: (car) => queue({ car }),
-  escape: () => { if (phoneOpen && screen === 'main') setPhone(false); },
+  escape: () => {
+    if (ui.back()) return;
+    const next = onEscape(situation());
+    if (next === 'tutup-hp') setPhone(false); else if (next === 'jeda') pause(); else if (next === 'lanjut') resume();
+  },
   drag: (dx, dy) => { if (screen === 'main') stage.view.drag(dx, dy); },
   tap: (x, y) => { const target = screen === 'main' && session ? stage.pick(session.journey, (x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2) : null; if (target) queue({ target }); },
   stick: stickView.update,
@@ -63,7 +76,8 @@ const controls = createControls(canvas, () => session?.journey.ride != null, {
 
 function primary(): void {
   if (!session || screen !== 'main') return;
-  queue({ action: session.journey.ride ? 'alight' : 'board' });
+  const { city, trip, journey: j } = session;
+  queue({ action: primaryOf(city, trip, j, session.canBoard(), isUseful(session.guide()))?.action ?? (j.ride ? 'alight' : 'board') });
 }
 function setPace(pace: 1 | 5): void { saveProgress({ ...readProgress(), pace }); }
 
@@ -77,57 +91,82 @@ function skip(): void {
   skipView.play({ from: names(currentCall(trip, j.ride).station), to: to.name, toKanji: to.kanji, color: j.ride.way.service.line.color }, () => { pending = { action: 'skip' }; });
 }
 function toggleTop(): void { if (screen !== 'main' || phoneOpen) return; topView = !topView; stage.setTop(topView); }
-function toggleMute(): void { muted = !muted; audio.setMuted(muted); }
+
+const situation = (): Situation => ({ screen, phoneOpen, paused, hopping: skipView.active });
+/** Peta ikut tertutup dan papan stasiun buram: jeda bukan waktu membaca gratis. */
+function pause(): void {
+  if (!session) return;
+  setPhone(false);
+  paused = true; leaving = false;
+  controls.release(); stickView.setVisible(false); audio.setPaused(true);
+  ui.showPause({ trip: tripCard(city, session.trip, session.mode), time: session.journey.time });
+}
+function unpause(): void { paused = leaving = false; audio.setPaused(false); ui.showPause(null); }
+function resume(): void { unpause(); focusGame(); }
+function leave(): void {
+  const next = onLeave(situation());
+  if (next === 'jeda') pause(); else if (next === 'nanti') { leaving = true; audio.setPaused(true); }
+}
+addEventListener('blur', leave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
 
 function showTitle(): void {
-  screen = 'judul'; session = null; phoneOpen = false;
-  song.stop(); skipView.stop(); stage.reset(); controls.release();
+  screen = 'judul'; session = null; phoneOpen = false; unpause();
+  song.stop(); skipView.stop(); topView = false; stage.setTop(false); stage.reset(); controls.release();
   cityView.focus(null); cityView.showRoute(null); cityView.setMarkers([]);
   ui.showPlay(null); ui.showResult(null); ui.showPhone(null);
   const p = readProgress();
-  ui.showTitle({ stationCount: city.stations.size, lineCount: LINES.length, visited: p.visited.length, wins: p.wins, trips: p.trips, stamps: p.stamps.length, dailyDone: p.daily === today() });
+  ui.showTitle({ stationCount: city.stations.size, lineCount: LINES.length, visited: p.visited.length, wins: p.wins, trips: p.trips, stamps: p.stamps.length, daily: dailyResult(today()) });
 }
 
-function begin(mode: Mode, code?: string): void {
+/** Kalimat masalah kodenya; null = perjalanan dibuka. */
+function begin(mode: Mode, code?: string): string | null {
+  if (latar.sedangMasuk) return null;
   const challenge = mode === 'tantangan' ? decodeChallenge(city, code ?? '') : null;
-  if (mode === 'tantangan' && !challenge) { ui.toast('Kodenya nggak kebaca. Coba salin ulang.'); return; }
-  const forced = debug ? Number(params.get('seed')) : 0;
-  open(Session.create(city, mode, challenge?.seed ?? (forced || Session.seedFor(mode, new Date())), challenge));
+  if (mode === 'tantangan' && !challenge) return /^\s*KT1\./.test(code ?? '') ? 'Kode ini dari versi lama, perjalanannya sudah beda. Minta kode baru.' : 'Kodenya nggak kebaca. Coba salin ulang.';
+  const forced = debug ? Number(params.get('seed')) : 0, level = debug ? ([1, 2, 3] as const).find((l) => String(l) === params.get('level')) : undefined;
+  const next = Session.create(city, mode, challenge?.seed ?? (forced || Session.seedFor(mode, new Date())), challenge, level);
+  audio.unlock(); // sekarang, selagi masih di dalam klik pemain
+  if (!latar.menujuPintu(() => open(next))) open(next);
+  return null;
 }
 
 function open(next: Session): void {
-  audio.unlock();
+  unpause(); audio.unlock();
+  latar.selesai();
   session = next; screen = 'rencana'; phoneOpen = true; pending = {}; stored = 0; before = null;
   stage.city = next.city;
   song.stop(); skipView.stop(); topView = false; stage.setTop(false); stage.reset(); controls.release();
-  requestAnimationFrame(() => requestAnimationFrame(() => stage.prewarm(renderer))); // setelah layar HP tampil
   ui.showResult(null); ui.showPlay(null);
   cityView.focus([next.trip.from, next.trip.to]);
   showPhone();
 }
 
+/** Asal dan tujuan di peta kota. */
+const endMarkers = (trip: Trip) => [trip.from, trip.to].map((id, i) => ({ id: String(i), station: id, color: i ? '#f08a24' : '#ffffff', label: names(id) }));
+
 function showPhone(): void {
   if (!session || !phoneOpen) { ui.showPhone(null); return; }
-  const { trip, journey, mode, legs, routes } = session, chosen = routes.findIndex((r) => r.legs[0]?.way.id === legs[0]?.way.id && r.legs.length === legs.length);
-  ui.showPhone({ trip: tripCard(city, trip, mode), time: journey.time, hereId: journey.station, routes: session.routeCards(), chosen: legs.length && chosen >= 0 ? String(chosen) : null, firstTime: readProgress().trips === 0, help: session.help, mood: moodAt(journey.time) });
+  const { trip, journey, mode } = session;
+  ui.showPhone({ trip: tripCard(city, trip, mode), time: journey.time, hereId: journey.ride ? null : journey.station, firstTime: session.teaches, mood: moodAt(journey.time) });
   if (screen !== 'rencana') return;
-  cityView.showRoute(session.routeCards()[0]?.legs.map((l) => ({ lineId: l.lineId, stops: l.stopIds })) ?? null);
-  cityView.setMarkers([trip.from, trip.to].map((id, i) => ({ id: String(i), station: id, color: i ? '#f08a24' : '#ffffff', label: city.stations.get(id)!.name })));
+  cityView.showRoute(null); // hanya asal dan tujuan; rutenya dicari pemain
+  cityView.setMarkers(endMarkers(trip));
 }
 
 function setPhone(on: boolean): void {
   if (screen !== 'main' || !session || skipView.active) return;
   phoneOpen = on;
   controls.dropStick();
-  if (on) { session.replan(); if (!session.routes.length) ui.toast('HP nggak nemu rute dari sini.'); }
   showPhone();
   if (!on) focusGame();
 }
 
-function chooseRoute(id: string): void {
-  if (!session?.choose(id)) return;
+function depart(): void {
+  if (!session) return;
+  session.depart();
   phoneOpen = false; ui.showPhone(null);
-  if (screen === 'rencana') { screen = 'main'; stage.reset(); audio.notify(); }
+  if (screen === 'rencana') { screen = 'main'; stage.reset(); showHud(session); audio.notify(); } // HUD tampil sekarang juga: HP yang dibuka sebelum itu mengira belum berangkat
   focusGame();
 }
 
@@ -152,8 +191,9 @@ function finish(): void {
   screen = 'hasil'; phoneOpen = false; ui.showPhone(null); ui.showPlay(null);
   const result = session.finish(today());
   if (result.won) audio.success(); else audio.fail();
-  cityView.focus([...new Set(session.journey.marks.map((m) => m.station)), session.trip.to]);
-  cityView.showRoute(result.mine.map((l) => ({ lineId: l.lineId, stops: l.stopIds })));
+  const [mine, best] = [result.mine, result.bestLegs].map((legs) => legs.map((l) => ({ lineId: l.lineId, stops: l.stopIds })));
+  cityView.focus([...new Set([session.trip.from, session.trip.to, ...[...mine!, ...best!].flatMap((l) => l.stops)])]);
+  cityView.showRoute(mine!, best!);
   ui.showResult(result);
 }
 
@@ -180,38 +220,53 @@ function play(dt: number): void {
   sinceUi += dt;
   if (sinceUi < UI_EVERY) return;
   sinceUi = 0;
-  const learned = readProgress().learned;
-  ui.showPlay(playView(city, trip, j, { mode: s.mode, guide: s.guide(), opponents: s.opponents, notice: s.notice(), topView, muted, learned, help: s.help }));
+  showHud(s);
+}
+
+function showHud(s: Session): void {
+  ui.showPlay(playView(s.city, s.trip, s.journey, { mode: s.mode, guide: s.guide(), opponents: s.opponents, notice: s.notice(), topView, muted: readSettings().utama === 0, learned: readProgress().learned }));
+}
+
+/** Judul: peron kalau sudah siap. Selama belum, gambar diam menutupi kanvas dan kota cukup digambar sekali. */
+function title(dt: number): void {
+  audio.setScene({ place: 'judul', crowd: 0, night: 0, speed: 0 });
+  if (latar.maju(dt, !kualitas.ringan && !reducedMotion() && !renderer.getContext().isContextLost())) { renderer.render(stage.scene, latar.kamera); return; }
+  if (titleFrames++ !== CITY_WARM) return;
+  cityView.update(CITY_TIME, dt, trainsNow(city, CITY_TIME));
+  renderer.render(cityView.scene, cityView.camera);
 }
 
 function overview(dt: number): void {
-  if (screen === 'judul') titleTime += dt * TITLE_SPEED;
-  const time = screen === 'judul' ? titleTime : session!.journey.time;
-  if (screen === 'hasil' && session) cityView.setMarkers(session.opponents.map((o) => { const v = rivalView(city, o, session!.journey.time); return { id: v.id, station: v.stationId, color: v.color, label: v.label }; }));
+  const { time } = session!.journey;
+  if (screen === 'hasil' && session) cityView.setMarkers([...endMarkers(session.trip), ...session.opponents.map((o) => ({ id: o.id, station: rivalStation(o, session!.journey.time), color: o.color, label: o.label }))]);
   cityView.update(time, dt, trainsNow(city, time));
   audio.setScene({ place: 'judul', crowd: 0, night: 1 - daylight(time), speed: 0 });
 }
 
 function resize(): void {
-  renderer.setPixelRatio(ratio);
+  const { mutu } = kualitas;
+  stage.setMutu(mutu);
+  renderer.setPixelRatio(mutu.rasio);
   renderer.setSize(innerWidth, innerHeight, false);
   stage.view.resize(innerWidth / innerHeight);
   cityView.resize(innerWidth, innerHeight);
+  latar.resize(innerWidth, innerHeight);
 }
 addEventListener('resize', resize);
-
-/** Turunkan resolusi kalau perangkat tidak kuat, sebelum pemain merasakannya terlalu lama. */
-function adapt(raw: number): void {
-  slow = raw > SLOW_FRAME && raw < 0.2 ? slow + 1 : Math.max(0, slow - 0.5);
-  if (slow > 45 && ratio > 0.75) { ratio = Math.max(0.75, ratio - 0.25); slow = 0; resize(); }
-}
+addEventListener('resize', () => { stale = true; });
+canvas.addEventListener('webglcontextrestored', () => { stale = true; });
 
 const timer = new THREE.Timer();
 timer.connect(document);
 renderer.setAnimationLoop((time) => {
   timer.update(time); // waktu gambarnya tampil; jam saat kode ini jalan selalu goyang
-  const raw = Math.max(0, timer.getDelta()), dt = Math.min(raw, MAX_FRAME);
-  adapt(raw);
+  const raw = Math.max(0, timer.getDelta()), dt = frameTime(raw, paused);
+  if (leaving && !skipView.active) pause();
+  if (paused && !stale) return; // gambar terakhir tetap di layar
+  stale = false;
+  if (screen === 'main') kualitas.ukur(raw); // di judul tidak: lambatnya sebagian karena stasiun sedang disiapkan
+  if (paused) { renderer.render(stage.scene, stage.view.camera); return; }
+  if (screen === 'judul') { title(dt); return; }
   if (screen === 'main') play(dt); else overview(dt);
   const walking = screen === 'main' && !phoneOpen && session !== null && !session.journey.ride;
   stickView.setVisible(touch && walking);
@@ -222,5 +277,7 @@ renderer.setAnimationLoop((time) => {
 });
 
 resize();
+onSettings((s) => { stale = true; audio.setVolumes(s); kualitas.setQuality(s.kualitas); });
 showTitle();
-if (debug) Object.assign(window, { kt: { get session() { return session; }, get screen() { return screen; }, get ratio() { return ratio; }, renderer, stage, get city() { return session?.city ?? city; }, song, queue, choose: chooseRoute, pathTo: (to: Point) => (session ? findPath(city.grid(session.journey.station), session.journey.pos, to) : []) } });
+void siapkan(renderer, stage, city, () => paused);
+if (debug) Object.assign(window, { kt: { get session() { return session; }, get screen() { return screen; }, get ratio() { return kualitas.mutu.rasio; }, get paused() { return paused; }, renderer, stage, latar, get city() { return session?.city ?? city; }, song, queue, choose: depart, answer: () => session?.answer(), pathTo: (to: Point) => (session ? findPath(city.grid(session.journey.station), session.journey.pos, to) : []) } });

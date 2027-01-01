@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 const [url, name, ...spots] = process.argv.slice(2);
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }), seen = new Set(); page.on('pageerror', (e) => !seen.has(e.message) && (seen.add(e.message), console.log('ERROR', e.message, e.stack?.split('\n')[1])));
-await page.goto(`${url}/?debug&seed=7`); await page.waitForFunction(() => window.kt); await page.getByRole('button', { name: /Perjalanan/ }).click(); await page.waitForTimeout(1200); await page.evaluate(() => kt.choose('0')); await page.waitForTimeout(300);
+await page.goto(`${url}/?debug&seed=7`); await page.waitForFunction(() => window.kt); await page.getByRole('button', { name: /Perjalanan/ }).click(); await page.waitForTimeout(1200); await page.evaluate(() => kt.choose()); await page.waitForTimeout(300);
 let n = 0;
 for (const spot of spots) {
   const [id, where, hour, k = '0'] = spot.split(',');

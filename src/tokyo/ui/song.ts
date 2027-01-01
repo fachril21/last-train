@@ -14,7 +14,7 @@ function replay(node: Element, name: string): void { node.removeAttribute(name);
 export function createSongView(root: Element, onTap: () => void): SongView {
   const title = h('span', { class: 'kt-song-title' }), hint = h('span', { class: 'kt-song-hint' }), word = h('b', { class: 'kt-song-word' }), ring = h('i', { class: 'kt-song-ring' }), dots = h('span', { class: 'kt-song-dots' });
   const kanji = h('b', { lang: 'ja' }), stampName = h('span'), stamp = h('span', { class: 'kt-stamp', hidden: true }, kanji, stampName);
-  const el = h('button', { type: 'button', class: 'kt-song', hidden: true }, title, h('span', { class: 'kt-song-track', 'aria-hidden': 'true' }, dots, ring, word), hint, stamp);
+  const el = h('button', { type: 'button', class: 'kt-song kt-panel', hidden: true }, title, h('span', { class: 'kt-song-track kt-jendela', 'aria-hidden': 'true' }, dots, ring, word), hint, stamp);
   root.append(el);
   // pointerdown, bukan click: klik baru datang saat jari diangkat dan ketukannya jadi telat.
   el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (e.button === 0) onTap(); });

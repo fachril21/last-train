@@ -90,7 +90,7 @@ function fakeEngine() {
     currentTime: 10, createGain: node, decodeAudioData: async () => ({ duration: 0.5 }),
     createBufferSource: () => { const s = { ...node(), start: vi.fn(), stop: vi.fn() }; sources.push(s); return s; },
   };
-  return { sources, ctx, engine: { ctx, sfx: node(), reverb: node() } as unknown as Engine };
+  return { sources, ctx, engine: { ctx, voice: node(), voiceReverb: node() } as unknown as Engine };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 

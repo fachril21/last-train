@@ -60,33 +60,29 @@ export const place = (track: Track2D, scale: number, gap: number): readonly Pt[]
 const n1 = (v: number) => v.toFixed(1);
 export const move = (p: Pt): string => `M${n1(p[0])} ${n1(p[1])}`;
 
+function bezier(p: Pt, c: Pt, d: Pt, q: Pt, t: number): Pt {
+  const u = 1 - t, on = (i: 0 | 1) => u ** 3 * p[i] + 3 * u * u * t * c[i] + 3 * u * t * t * d[i] + t ** 3 * q[i];
+  return [on(0), on(1)];
+}
+
+export interface Curve { readonly path: string; readonly length: number; at(t: number): Pt }
 /** Satu perintah C per ruas. Gagang dibatasi 30% panjang ruas supaya tidak pernah melingkar. */
-export function curves(points: readonly Pt[], loop: boolean): readonly string[] {
+export function curves(points: readonly Pt[], loop: boolean): readonly Curve[] {
   const n = points.length, at = (i: number) => points[loop ? (i + n) % n : Math.min(n - 1, Math.max(0, i))]!;
   const tangent = (i: number): Pt => {
     const a = at(i - 1), b = at(i + 1), len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     return [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
   };
   return Array.from({ length: Math.max(0, loop ? n : n - 1) }, (_, i) => {
-    const p = at(i), q = at(i + 1), reach = Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.3, u = tangent(i), v = tangent(i + 1);
-    return `C${n1(p[0] + u[0] * reach)} ${n1(p[1] + u[1] * reach)} ${n1(q[0] - v[0] * reach)} ${n1(q[1] - v[1] * reach)} ${n1(q[0])} ${n1(q[1])}`;
+    const p = at(i), q = at(i + 1), length = Math.hypot(q[0] - p[0], q[1] - p[1]), reach = length * 0.3, u = tangent(i), v = tangent(i + 1);
+    const c: Pt = [p[0] + u[0] * reach, p[1] + u[1] * reach], d: Pt = [q[0] - v[0] * reach, q[1] - v[1] * reach];
+    return { path: `C${n1(c[0])} ${n1(c[1])} ${n1(d[0])} ${n1(d[1])} ${n1(q[0])} ${n1(q[1])}`, length, at: (t) => bezier(p, c, d, q, t) };
   });
-}
-
-/** Ruas-ruas jalur yang dilewati satu perjalanan. Jalur lingkar memilih arah yang memuat semua pemberhentian. */
-export function legSegments(line: Line, stopIds: readonly string[]): readonly number[] {
-  const n = line.stops.length, a = line.stops.indexOf(stopIds[0] ?? ''), b = line.stops.indexOf(stopIds[stopIds.length - 1] ?? '');
-  if (a < 0 || b < 0 || a === b) return [];
-  const walk = (from: number, to: number) => Array.from({ length: (to - from + n) % n }, (_, i) => (from + i) % n);
-  if (!line.loop) return walk(Math.min(a, b), Math.max(a, b));
-  const options = [walk(a, b), walk(b, a)].sort((p, q) => p.length - q.length);
-  const covers = (segments: readonly number[]) => stopIds.every((id) => segments.some((i) => line.stops[i] === id || line.stops[(i + 1) % n] === id));
-  return options.find(covers) ?? options[0]!;
 }
 
 export interface LabelAsk { readonly id: string; readonly x: number; readonly y: number; readonly width: number; readonly reach: number }
 export interface LabelSpot { readonly x: number; readonly y: number; readonly anchor: 'start' | 'end' | 'middle' }
-type Box = readonly [number, number, number, number];
+export type Box = readonly [number, number, number, number];
 
 function spotsFor(a: LabelAsk, height: number): readonly (readonly [LabelSpot, Box])[] {
   const mid = a.y + height * 0.32, half = height / 2;
@@ -98,12 +94,13 @@ function spotsFor(a: LabelAsk, height: number): readonly (readonly [LabelSpot, B
   ];
 }
 
-/** Penempatan rakus: asks terurut dari yang paling penting; nama yang bertabrakan tidak ditampilkan. */
-export function placeLabels(asks: readonly LabelAsk[], height: number, pad: number, blocked: readonly Pt[]): ReadonlyMap<string, LabelSpot> {
-  const taken: Box[] = blocked.map((p) => [p[0] - 9, p[1] - 9, p[0] + 9, p[1] + 9] as const), result = new Map<string, LabelSpot>();
-  const free = (b: Box) => taken.every((t) => b[2] < t[0] || b[0] > t[2] || b[3] < t[1] || b[1] > t[3]);
+export const isFree = (b: Box, taken: readonly Box[]): boolean => taken.every((t) => b[2] < t[0] || b[0] > t[2] || b[3] < t[1] || b[1] > t[3]);
+
+/** Penempatan rakus: asks terurut dari yang paling penting; nama yang bertabrakan tidak ditampilkan. Kotak yang terpakai ditambahkan ke taken. */
+export function placeLabels(asks: readonly LabelAsk[], height: number, pad: number, taken: Box[]): ReadonlyMap<string, LabelSpot> {
+  const result = new Map<string, LabelSpot>();
   for (const ask of asks) {
-    const found = spotsFor(ask, height).find(([, b]) => free([b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]));
+    const found = spotsFor(ask, height).find(([, b]) => isFree([b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad], taken));
     if (!found) continue;
     taken.push(found[1]);
     result.set(ask.id, found[0]);

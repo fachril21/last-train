@@ -19,14 +19,14 @@ function stopItems(r: Riding, fit: number): readonly HTMLElement[] {
 /** Papan di dalam kereta: jalur, arah, pemberhentian, dan gerbong. car & nearExitCar dihitung dari 0. */
 export function createRide(actions: Actions): RidePanel {
   const letter = h('span', { class: 'kt-badge' }), line = h('strong'), kind = h('span', { class: 'kt-kind' }), toward = h('span', { class: 'kt-toward' });
-  const next = h('p', { class: 'kt-next', role: 'status' }), nextLabel = h('small'), nextName = h('strong');
+  const next = h('p', { class: 'kt-next kt-jendela', role: 'status' }), nextLabel = h('small'), nextName = h('strong');
   next.append(nextLabel, nextName);
   const stops = h('ol', { class: 'kt-stops', 'aria-label': 'Pemberhentian' }), cars = h('div', { class: 'kt-cars', 'aria-hidden': 'true' }), carText = h('p');
-  const step = (delta: 1 | -1, name: string) => h('button', { type: 'button', class: 'kt-tool', 'aria-label': name, title: name, click: () => actions.changeCar(delta) }, icon(delta < 0 ? 'kiri' : 'kanan'));
+  const step = (delta: 1 | -1, name: string) => h('button', { type: 'button', class: 'kt-tombol', 'aria-label': name, title: name, click: () => actions.changeCar(delta) }, icon(delta < 0 ? 'kiri' : 'kanan'));
   const back = step(-1, 'Pindah ke gerbong sebelumnya'), forth = step(1, 'Pindah ke gerbong berikutnya');
-  const paces = ([1, 5] as const).map((pace) => h('button', { type: 'button', class: 'kt-pace', click: () => actions.ridePace(pace) }, `${pace}x`));
-  const speed = h('div', { class: 'kt-speed', role: 'group', 'aria-label': 'Kecepatan waktu' }, ...paces, h('button', { type: 'button', class: 'kt-pace', click: () => actions.skip() }, 'Lompat ke stasiun berikutnya', h('kbd', {}, 'N')));
-  const el = h('section', { class: 'kt-ride', hidden: true, 'aria-label': 'Di kereta' },
+  const paces = ([1, 5] as const).map((pace) => h('button', { type: 'button', class: 'kt-pace kt-tombol', click: () => actions.ridePace(pace) }, `${pace}x`));
+  const speed = h('div', { class: 'kt-speed', role: 'group', 'aria-label': 'Kecepatan waktu' }, ...paces, h('button', { type: 'button', class: 'kt-pace kt-tombol', click: () => actions.skip() }, 'Lompat ke stasiun berikutnya', h('kbd', {}, 'N')));
+  const el = h('section', { class: 'kt-ride kt-panel', hidden: true, 'aria-label': 'Di kereta' },
     h('header', {}, letter, line, kind, toward), next, stops,
     h('div', { class: 'kt-car' }, back, h('div', {}, cars, carText), forth), speed);
   const putStops = keyed(stops), putCars = keyed(cars);

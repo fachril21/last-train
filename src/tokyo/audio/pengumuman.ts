@@ -21,7 +21,7 @@ export function createAnnouncer(onTalking: (talking: boolean) => void): { say(e:
   const play = (e: Engine, buffers: readonly AudioBuffer[]): void => {
     const { ctx } = e, voice = ctx.createGain(), echo = ctx.createGain(), mine = turn;
     voice.gain.value = VOLUME; echo.gain.value = ECHO;
-    voice.connect(e.sfx); voice.connect(echo).connect(e.reverb);
+    voice.connect(e.voice); voice.connect(echo).connect(e.voiceReverb);
     let at = ctx.currentTime + LEAD;
     const sources = buffers.map((buffer) => { const s = ctx.createBufferSource(); s.buffer = buffer; s.connect(voice); s.start(at); at += buffer.duration; return s; });
     const release = (): void => { voice.disconnect(); echo.disconnect(); };

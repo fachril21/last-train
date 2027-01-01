@@ -16,7 +16,7 @@ export function stillOpen(plan: StationPlan): boolean {
   return [null, ...plan.platforms].every((from) => goals.every((goal) => Number.isFinite(walkIn(plan, from, goal, 0).meters)));
 }
 
-/** Kota yang dijalani pemain. HP tetap memakai kota tanpa penutupan. */
+/** Kota yang dijalani pemain. Jam janji dihitung tanpa penutupan. */
 export function withClosure(city: City, c: Closure | null): City {
   if (!c) return city;
   const plan = closePlan(city.plan(c.station), c);

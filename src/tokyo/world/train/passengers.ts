@@ -192,6 +192,7 @@ export function createPassengers(seed: number): Passengers {
   const most = (of: (c: Car) => number) => ({ all: cars.reduce((n, c) => n + of(c), 0), one: Math.max(...cars.map(of)) }), seats = most((c) => c.seats.length), stands = most((c) => c.stands.length);
   const make = (key: string, shape: Shape, near: boolean, size: number) => {
     const mesh = new THREE.InstancedMesh(shared(`${key}:${near}`, () => posed(shape, near)), crowdMaterial(), size);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3); // shadernya membaca ini, jadi harus ada sebelum penumpang pertama
     mesh.boundingSphere = CAR_SPHERE;
     mesh.onBeforeRender = (_, __, camera) => { cameraCar = Math.min(CARS - 1, Math.max(0, Math.floor(mesh.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)).z / CAR_LENGTH))); };
     return mesh;

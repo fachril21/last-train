@@ -4,7 +4,7 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-KELUAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dev", "seni", "model")
+KELUAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public", "model")
 HALUS = 3  # dilukis sekian kali lebih besar lalu dikecilkan supaya garis bersih
 HURUF = {"tebal": "BIZ-UDGothicB.ttc", "biasa": "BIZ-UDGothicR.ttc", "buku": "UDDigiKyokashoN-B.ttc", "serif": "BIZ-UDMinchoM.ttc", "latin": "bahnschrift.ttf"}
 

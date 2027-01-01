@@ -6,14 +6,15 @@ import { distance } from './move.ts';
 import type { Leg } from './router.ts';
 import type { Trip } from './trips.ts';
 
-export interface BotStyle { readonly hurry: boolean }
+export interface BotStyle { readonly hurry: boolean; readonly read?: number } // read: detik game berhenti membaca sebelum tiap ruas
 const DT = 1 / 20, MAX_STEPS = 60_000, BOARDING = 6; // detik game; kereta yang sisa waktunya kurang dari ini tidak dikejar
 
 /** Pemain otomatis yang menjalani satu daftar ruas lewat aturan game yang sama dengan manusia. Dipakai untuk menguji desain. */
 export function playRoute(city: City, trip: Trip, start: Journey, legs: readonly Leg[], style: BotStyle): Journey {
-  let j = start, at = 0;
+  const read = (s: Journey, leg: number): Journey => (legs[leg] ? { ...s, time: s.time + (style.read ?? 0) } : s);
+  let j = read(start, 0), at = 0;
   for (let i = 0; i < MAX_STEPS && j.phase !== 'arrived' && j.phase !== 'lost'; i++) {
-    if (j.phase === 'station' && j.ridden.length > at) at = j.ridden.length;
+    if (j.phase === 'station' && j.ridden.length > at) { at = j.ridden.length; j = read(j, at); }
     j = step(city, trip, j, decide(city, trip, j, legs, at, style), DT);
   }
   return j;

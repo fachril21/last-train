@@ -1,0 +1,217 @@
+/* Layar main. Petunjuk kiri atas, karcis kanan atas, tombol kanan bawah: tengah layar milik papan dan kereta. */
+.kt-play {
+  isolation: isolate;
+  --sisi: max(20px, env(safe-area-inset-left)); --bawah: max(24px, env(safe-area-inset-bottom));
+  position: absolute; inset: 0; display: grid; gap: 10px 16px; padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) var(--bawah) var(--sisi);
+  grid-template: "guide system trip" auto "info act act" 1fr "bottom act act" auto / minmax(0, 1fr) auto auto;
+}
+.kt-play[data-riding] { grid-template: "guide system trip" auto "info look look" 1fr "bottom act act" auto / minmax(0, 1fr) auto auto; }
+.kt-play svg { display: block; }
+.kt-play .badan { fill: var(--garis); }
+.kt-play .layar { fill: var(--kertas); }
+.kt-play .garis { fill: none; stroke-width: 2.5; }
+.kt-play .isian { fill: var(--tinta); stroke: none; }
+.kt-play .garis.awas { stroke: var(--awas); stroke-width: 3.5; }
+.kt-play kbd { display: inline-grid; place-items: center; min-width: 24px; padding: 2px 5px; border: 0; border-radius: 6px; background: var(--kertas); color: var(--tinta); font: 700 14px/1.2 var(--huruf); }
+
+/* Petunjuk: hanya ada setelah bertanya atau di perjalanan pertama. Garis warna jalur di kakinya seperti di badan kereta. */
+.kt-guide { grid-area: guide; display: flex; align-items: flex-start; gap: 10px 14px; min-width: 0; }
+.kt-step { display: flex; align-items: center; gap: 14px; max-width: 480px; padding: 8px 18px 13px 11px; background: linear-gradient(var(--tinta) 0 1.5px, var(--line) 0) bottom / 100% 7px no-repeat var(--kertas); box-shadow: var(--tepi); overflow: hidden; }
+.kt-step > div:last-child { min-width: 0; }
+.kt-step .kt-jendela { flex: none; width: 52px; padding: 5px; }
+.kt-step .kt-jendela::before, .kt-step .kt-jendela::after { content: ""; position: absolute; inset: 0 50% 0 0; background: var(--kertas-2); border: 1.5px solid var(--tinta); scale: 0 1; transform-origin: left; }
+.kt-step .kt-jendela::after { inset: 0 0 0 50%; transform-origin: right; }
+.kt-step .tiang { fill: var(--kertas); }
+.kt-step .teduh { fill: var(--garis); }
+.kt-step .sorot { fill: var(--line); }
+.kt-step .kaca { fill: var(--tinta); }
+.kt-step .jarum { fill: none; stroke: var(--tinta); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.kt-step .arah { fill: var(--aksen); stroke: var(--tinta); stroke-width: 2.5; }
+.kt-step strong { display: block; font-size: 22px; line-height: 1.12; text-wrap: balance; }
+.kt-step p { display: flex; align-items: center; gap: 7px; margin-top: 2px; line-height: 1.2; color: var(--tinta-2); }
+.kt-play .kt-badge { min-width: 28px; height: 28px; padding: 0 3px; border: 4px solid var(--line); border-radius: var(--r-penuh); outline: 1.5px solid var(--tinta); outline-offset: -1px; background: var(--kertas); color: var(--tinta); font-size: 14px; }
+
+/* Papan nama tempat, digantung dari langit-langit. */
+.kt-place { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; padding: 6px 12px; border-radius: var(--r-kecil); background: var(--tinta); color: var(--kertas); }
+.kt-place::before { content: ""; position: absolute; inset: -24px 20px 100%; border: solid var(--tinta); border-width: 0 4px; }
+.kt-place strong { font-weight: 600; }
+.kt-place small { font-size: 15px; color: var(--garis); }
+
+/* Karcis ringkas. */
+.kt-tiket { grid-area: trip; justify-self: end; width: 284px; max-width: 100%; }
+.kt-dest { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 12px; padding: 8px 14px 11px; }
+.kt-clock { font-size: 42px; line-height: 1; }
+.kt-target { padding-left: 12px; border-left: 1.5px solid var(--garis); line-height: 1.15; color: var(--tinta-2); font-size: 15px; white-space: nowrap; }
+.kt-target b { color: var(--tinta); font-size: 16px; }
+.kt-margin { display: block; font-size: 19px; color: var(--tinta); }
+.kt-margin[data-state] { width: max-content; margin: 0 0 1px -6px; padding: 0 6px 1px; border-radius: 5px; background: var(--aksen); }
+.kt-margin[data-state=lewat] { background: var(--awas); color: #fff; }
+/* Waktu lewat jadi kereta berjendela terang, sisanya rel berisi cincin kosong. */
+.kt-track { grid-column: 1 / -1; display: flex; height: 12px; }
+.kt-track i:first-child { flex: none; width: calc(14px + (100% - 14px) * var(--lewat)); border-radius: 5px 9px 9px 5px; background: radial-gradient(circle, var(--kertas) 2.4px, #0000 2.9px) 100% 0 / 9px 10px repeat-x, linear-gradient(#0000 78%, var(--jalur) 0) var(--tinta); }
+.kt-track i:last-child { flex: 1; background: radial-gradient(circle, #0000 1.8px, var(--tinta) 2.3px 3.3px, #0000 3.8px) 100% 0 / 9px 100% repeat-x; }
+.kt-dest-name { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; line-height: 1.15; }
+.kt-dest-name small { font-size: 15px; color: var(--tinta-2); }
+.kt-dest-name strong { font-size: 20px; }
+.kt-dest-name span { font-size: 15px; }
+.kt-deadline { grid-column: 1 / -1; margin: 0 -6px; padding: 2px 6px 3px; border-radius: 5px; background: var(--aksen); font-size: 15px; font-weight: 600; }
+.kt-tabs { display: flex; gap: 6px; justify-content: flex-end; padding: 5px 16px 0; }
+.kt-tabs > * { display: flex; align-items: center; gap: 8px; padding: 4px 10px 5px; border-radius: 0 0 var(--r-kecil) var(--r-kecil); background: var(--tinta); color: var(--kertas); font-size: 14px; line-height: 1.15; white-space: nowrap; }
+.kt-stamina i { width: 64px; height: 9px; border-radius: var(--r-penuh); background: linear-gradient(90deg, #0000 calc(100% - 2px), var(--tinta) 0) 0 0 / 20% 100%, linear-gradient(var(--aksen) 0 0) 0 0 / var(--isi) 100% no-repeat, var(--tinta-2); }
+.kt-stamina[data-tired] { background: var(--awas); color: #fff; }
+.kt-fast { color: var(--aksen); font-weight: 600; }
+.kt-fast::before { content: ""; width: 13px; height: 10px; background: currentColor; clip-path: polygon(0 0, 50% 50%, 50% 0, 100% 50%, 50% 100%, 50% 50%, 0 100%); }
+
+/* Kabar dan lawan: pojok kiri bawah, yang di dunia hanya berisi lantai. */
+.kt-info { grid-area: info; align-self: end; justify-self: start; display: grid; justify-items: start; gap: 8px; max-width: 100%; }
+.kt-notice { position: relative; max-width: 360px; padding: 8px 14px 9px 44px; border-radius: var(--r-kecil); background: var(--aksen); box-shadow: var(--tepi); font-weight: 600; line-height: 1.2; }
+.kt-notice::before { content: "!"; position: absolute; left: 11px; top: 7px; width: 23px; border-radius: 50%; background: var(--tinta); color: var(--aksen); text-align: center; line-height: 23px; font-weight: 700; }
+.kt-rivals { max-width: 100%; margin-top: 2px; padding: 5px 13px 6px; border-radius: var(--r-kecil); background: var(--tinta); color: var(--kertas); font-size: 15px; line-height: 1.2; }
+.kt-rivals li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 3px 0; }
+.kt-rivals li::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--line); border: 2px solid var(--kertas); }
+.kt-rivals span { color: var(--garis); }
+
+/* Alat: bulatan berlabel di atas tombol utama; suara dan jeda di samping karcis. */
+.kt-tools { display: contents; }
+.kt-look { grid-area: act; align-self: end; justify-self: end; display: grid; justify-items: end; gap: 12px; margin-bottom: 76px; }
+.kt-play[data-riding] .kt-look { grid-area: look; margin-bottom: 4px; }
+.kt-system { grid-area: system; display: flex; align-items: flex-start; gap: 12px; }
+.kt-play .kt-tool { position: relative; display: flex; align-items: center; width: auto; height: auto; padding: 0; border-radius: var(--r-penuh); background: none; box-shadow: none; }
+.kt-label { display: flex; align-items: center; gap: 8px; margin-right: -14px; padding: 4px 22px 5px 6px; border-radius: var(--r-kecil) 0 0 var(--r-kecil); background: var(--tinta); color: var(--kertas); font-size: 15px; }
+.kt-face { position: relative; padding: 8px; border-radius: 50%; background: var(--kertas); box-shadow: var(--tepi), inset 0 -4px 0 var(--kertas-2); transition: translate var(--cepat), box-shadow var(--cepat); }
+.kt-face svg { width: 30px; fill: var(--kertas); stroke: var(--tinta); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.kt-system .kt-face { padding: 9px; }
+.kt-system .kt-face svg { width: 26px; }
+.kt-system .kt-label { position: absolute; z-index: 1; left: 50%; top: calc(100% - 2px); margin: 0; padding: 0; translate: -50%; background: none; }
+.kt-system kbd { box-shadow: 0 0 0 1.5px var(--tinta); }
+.kt-tool[aria-pressed=true] .kt-face { background: var(--aksen); box-shadow: var(--tekan); translate: 0 4px; }
+.kt-tool[aria-pressed=true] .kt-label { background: var(--aksen); color: var(--tinta); box-shadow: inset 0 0 0 1.5px var(--tinta); }
+
+/* Aksi. */
+.kt-actions { grid-area: act; align-self: end; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 12px; max-width: 420px; min-height: 58px; }
+.kt-play .kt-actions .kt-tombol { min-height: 46px; border-radius: var(--r-penuh); }
+.kt-play .kt-primary { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 24px 10px 10px; border-radius: 29px; background: var(--jalur); color: var(--di-jalur); box-shadow: var(--tepi), inset 0 -6px 0 #0003; font-size: 20px; font-weight: 600; line-height: 1.12; text-align: left; transition: translate var(--cepat), box-shadow var(--cepat); }
+.kt-primary kbd { flex: none; width: 38px; height: 38px; border-radius: 50%; font-size: 22px; box-shadow: inset 0 0 0 1.5px var(--tinta), 0 2px 0 var(--tinta); }
+.kt-spirit { padding: 5px 12px 6px; border-radius: var(--r-kecil); background: linear-gradient(var(--aksen) 0 0) 0 100% / var(--isi) 5px no-repeat, var(--tinta); color: var(--aksen); font-weight: 600; line-height: 1.2; }
+
+@media (hover: hover) {
+  .kt-play .kt-tool:hover .kt-face, .kt-play .kt-primary:hover { translate: 0 -2px; box-shadow: inset 0 0 0 3px var(--tinta), 0 6px 0 var(--tinta); }
+}
+.kt-play .kt-tool:active .kt-face, .kt-play .kt-primary:active { translate: 0 4px; box-shadow: inset 0 0 0 3px var(--tinta); }
+.kt-ui .kt-play button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 7px var(--fokus); border-radius: var(--r-penuh); }
+.kt-ui .kt-play .kt-song:focus-visible { border-radius: var(--s4); }
+
+/* Papan di dalam kereta. */
+.kt-bottom { grid-area: bottom; align-self: end; display: grid; justify-items: center; min-width: 0; }
+.kt-ride { width: 100%; max-width: 940px; display: grid; grid-template: "head head" auto "next stops" 1fr "car speed" auto / 224px minmax(0, 1fr); gap: 9px 16px; padding: 0 14px 15px; pointer-events: auto; }
+.kt-ride header { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 0 -14px; padding: 6px 16px 7px; border-radius: var(--s4) var(--s4) 0 0; background: var(--line); box-shadow: inset 0 -1.5px 0 var(--tinta); color: var(--on-line); font-size: 17px; }
+.kt-ride header .kt-badge { border-color: #fff; outline-offset: 0; }
+.kt-ride .kt-kind, .kt-ride .kt-kind[data-kind=cepat] { padding: 0 8px 1px; border: 0; border-radius: 5px; background: var(--tinta); color: #fff; font-size: 14px; font-weight: 600; }
+.kt-ride .kt-kind[data-kind=cepat] { background: var(--aksen); color: var(--tinta); box-shadow: 0 0 0 1.5px var(--tinta); }
+.kt-next { display: grid; align-content: center; grid-area: next; margin: 4px 0 4px 4px; padding: 7px 12px 8px; line-height: 1.12; }
+.kt-next small { font-size: 14px; }
+.kt-next strong { font-size: 23px; }
+.kt-ride[data-alight] .kt-next { background: var(--aksen); color: var(--tinta); }
+.kt-stops { grid-area: stops; display: flex; align-self: center; }
+.kt-stops li { position: relative; flex: 1 1 0; min-width: 0; display: grid; place-content: start center; justify-items: center; gap: 4px; text-align: center; font-size: 14px; line-height: 1.15; }
+.kt-stops li::before { content: ""; position: absolute; top: 21px; left: 0; right: 0; height: 8px; background: var(--line); box-shadow: 0 0 0 1.5px var(--tinta); clip-path: inset(-2px 0); }
+.kt-stops li:first-child::before { left: 50%; }
+.kt-stops li:last-child:not(.kt-more)::before { right: 50%; }
+.kt-stops i { position: relative; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3.5px solid var(--tinta); }
+.kt-stops span { padding: 0 3px; max-width: 100%; }
+.kt-stops [data-passed] { color: var(--tinta-2); }
+.kt-stops [data-passed] i { background: var(--tinta-2); }
+.kt-stops [aria-current] { font-weight: 700; }
+.kt-stops [aria-current] i { background: var(--aksen); box-shadow: 0 0 0 2.5px var(--kertas), 0 0 0 4.5px var(--tinta); }
+.kt-stops .kt-more { flex-grow: .6; }
+.kt-more i { visibility: hidden; }
+.kt-car { grid-area: car; display: flex; align-items: center; gap: 9px; padding-left: 4px; text-align: center; font-size: 14px; line-height: 1.2; }
+.kt-car > div { flex: 1; }
+.kt-play .kt-ride .kt-tombol { min-height: 44px; padding: 6px 14px 8px; font-size: 16px; }
+.kt-play .kt-car .kt-tombol { padding: 0; }
+.kt-play .kt-car .kt-tombol:disabled { opacity: 1; background: var(--kertas-2); color: #8b8a84; box-shadow: var(--tekan); }
+.kt-cars { display: flex; gap: 3px; margin-bottom: 2px; }
+.kt-cars i { flex: 1; line-height: 21px; font-style: normal; font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--tinta); border-radius: 4px; }
+.kt-cars [data-exit] { background: var(--aksen); }
+.kt-cars [data-me] { background: var(--tinta); color: var(--kertas); }
+.kt-speed { grid-area: speed; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.kt-play .kt-ride .kt-pace[aria-pressed=true] { background: var(--tinta); color: var(--kertas); translate: 0 3px; box-shadow: var(--tekan); }
+.kt-pace kbd { box-shadow: 0 0 0 1.5px var(--tinta); }
+
+@media (max-width: 1199px) {
+  .kt-play[data-riding] { grid-template: "guide system trip" auto "info look look" 1fr "act act act" auto "bottom bottom bottom" auto / minmax(0, 1fr) auto auto; }
+  .kt-tiket { width: 272px; }
+  .kt-step { max-width: 350px; }
+  .kt-step strong { font-size: 19px; }
+}
+
+/* Sentuh: kiri bawah milik analog, tombol aksi di jangkauan jempol kanan, alat di bawah karcis. */
+@media (pointer: coarse), (max-width: 640px) {
+  .kt-play, .kt-play[data-riding] { grid-template: "guide trip" auto "info tools" 1fr "bottom bottom" auto "act act" auto / minmax(0, 1fr) auto; }
+  .kt-play kbd, .kt-label { display: none; }
+  .kt-tools { grid-area: tools; display: flex; gap: 10px; align-self: start; justify-self: end; }
+  :is(.kt-look, .kt-system) { display: contents; }
+  .kt-play .kt-face { padding: 7px; }
+  .kt-play .kt-face svg { width: 30px; }
+  .kt-info { align-self: start; }
+  .kt-tabs { min-height: 29px; } /* tempatnya tetap ada, supaya tombol di bawahnya tidak bergeser */
+  .kt-play[data-riding] .kt-tabs { min-height: 0; }
+  .kt-spirit { order: 1; }
+  .kt-play .kt-primary { padding-left: 24px; }
+}
+@media (pointer: coarse) { .kt-play:not([data-riding]) .kt-actions { flex-flow: column-reverse; justify-content: flex-start; align-items: flex-end; min-height: 146px; } }
+
+@media (max-width: 640px) {
+  .kt-play, .kt-play[data-riding] { --sisi: 10px; grid-template: "trip trip" auto "place tools" auto "step step" auto "info info" 1fr "bottom bottom" auto "act act" auto / minmax(0, 1fr) auto; gap: 10px; padding-right: 10px; padding-top: max(10px, env(safe-area-inset-top)); }
+  .kt-play { --bawah: max(20px, env(safe-area-inset-bottom)); }
+  .kt-tiket { width: 100%; }
+  .kt-dest { padding: 6px 12px 10px; gap: 5px 12px; }
+  .kt-clock { font-size: 36px; }
+  .kt-guide { display: contents; }
+  .kt-guide > div { grid-area: step; }
+  .kt-place { grid-area: place; align-self: start; justify-self: start; padding: 4px 11px 5px; line-height: 1.15; }
+  .kt-tabs { margin-bottom: -8px; }
+  .kt-step { width: max-content; max-width: 100%; padding: 7px 12px 12px 9px; gap: 11px; }
+  .kt-step strong { font-size: 19px; }
+  .kt-play[data-riding] .kt-actions { justify-self: center; }
+  .kt-ride { grid-template: "head" auto "next" auto "stops" auto "car" auto "speed" auto / minmax(0, 1fr); padding: 0 10px 14px; }
+  .kt-ride header { margin: 0 -10px; padding-inline: 12px; }
+  .kt-ride:not([data-alight]) .kt-next { display: none; }
+  .kt-stops { align-self: stretch; }
+  .kt-stops li { letter-spacing: -.03em; }
+  .kt-speed { justify-content: center; }
+}
+@media (max-height: 480px) and (min-width: 641px) {
+  .kt-play, .kt-play[data-riding] { grid-template: "guide trip" auto "info tools" auto "bottom act" minmax(0, 1fr) / minmax(0, 1fr) auto; gap: 7px 10px; padding-top: 8px; --bawah: max(12px, env(safe-area-inset-bottom)); }
+  .kt-tiket { width: 240px; }
+  .kt-stamina[data-tired] span:first-child { display: none; }
+  .kt-dest { padding: 5px 12px 8px; gap: 3px 10px; }
+  .kt-clock { font-size: 32px; }
+  .kt-margin { font-size: 16px; }
+  .kt-target, .kt-target b { font-size: 14px; }
+  .kt-target { padding-left: 10px; }
+  .kt-track { height: 10px; }
+  .kt-dest-name strong { font-size: 17px; }
+  .kt-dest-name :is(span, small), .kt-deadline { font-size: 14px; }
+  .kt-step { padding: 5px 12px 10px 8px; gap: 10px; }
+  .kt-step .kt-jendela { width: 42px; padding: 4px; }
+  .kt-step strong { font-size: 17px; }
+  .kt-step p { font-size: 14px; }
+  .kt-play .kt-step .kt-badge { min-width: 24px; height: 24px; border-width: 3px; }
+  .kt-place { padding: 3px 10px 4px; font-size: 14px; }
+  .kt-place small, .kt-notice, .kt-rivals { font-size: 14px; }
+  .kt-rivals { padding-block: 2px 3px; }
+  .kt-rivals li { padding: 1px 0; }
+  .kt-info { grid-row: 2 / 4; display: flex; flex-wrap: wrap; align-items: flex-start; }
+  .kt-actions { max-width: 260px; }
+  .kt-play .kt-primary { min-height: 50px; font-size: 17px; padding-block: 4px 8px; }
+  .kt-ride { grid-template-columns: 186px minmax(0, 1fr); gap: 5px 10px; padding: 0 10px 10px; }
+  .kt-ride header { margin: 0 -10px; padding: 2px 12px 3px; font-size: 15px; }
+  .kt-next { padding: 4px 9px 5px; }
+  .kt-play .kt-ride .kt-pace { padding: 4px 9px 7px; font-size: 14px; }
+  .kt-speed { gap: 7px; }
+  .kt-car { gap: 5px; padding-left: 0; }
+  .kt-next strong { font-size: 18px; }
+  .kt-play[data-riding] .kt-actions { max-width: 150px; }
+}
+@media (pointer: coarse) and (max-height: 480px) and (min-width: 641px) { .kt-play:not([data-riding]) .kt-bottom { padding-left: 150px; } }

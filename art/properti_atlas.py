@@ -1,7 +1,7 @@
 """Letak tiap bagian di tekstur 1024: (x, y, lebar, tinggi) piksel dari kiri atas. Dipakai pembuat bentuk dan pelukis."""
 import os
 
-KELUAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dev", "seni", "model")
+KELUAR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public", "model")
 
 # Papan 800 piksel per meter.
 PETI = {

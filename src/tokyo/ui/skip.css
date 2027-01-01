@@ -1,20 +1,21 @@
-.kt-skip { position: absolute; inset: 0; z-index: 20; overflow: hidden; pointer-events: auto; color: #fff; }
-.kt-door { position: absolute; top: 0; bottom: 0; width: 50.5%; background: linear-gradient(var(--line), var(--line)) 0 78% / 100% 26px no-repeat, #b9c1c9; transition: transform .52s cubic-bezier(.45, 0, .2, 1); }
-.kt-door:first-child { left: 0; transform: translateX(-101%); border-right: 5px solid #20242c; }
-.kt-door:nth-child(2) { right: 0; transform: translateX(101%); border-left: 5px solid #20242c; }
-.kt-door::before { content: ""; position: absolute; inset: 12% 14% 38%; border-radius: 26px; background: linear-gradient(115deg, #1b2333 40%, #2a3650 41% 52%, #1b2333 53%); box-shadow: inset 0 0 0 6px #8f98a3; }
+/* Lompat stasiun: pintu kereta menutup layar. Lama geraknya sama dengan CLOSE dan TRAVEL di skip.ts. */
+.kt-skip { position: absolute; inset: 0; z-index: 20; overflow: hidden; pointer-events: auto; }
+.kt-door { position: absolute; top: 0; bottom: 0; width: 50.5%; background: linear-gradient(var(--tinta) 0 2px, var(--line) 0 calc(100% - 2px), var(--tinta) 0) 0 78% / 100% 30px no-repeat, linear-gradient(#0000 88%, #14203a1f 0) var(--kertas-2); transition: transform .52s cubic-bezier(.45, 0, .2, 1); }
+.kt-door:first-child { left: 0; transform: translateX(-101%); border-right: 6px solid var(--tinta); }
+.kt-door:nth-child(2) { right: 0; transform: translateX(101%); border-left: 6px solid var(--tinta); }
+.kt-door::before { content: ""; position: absolute; inset: 12% 14% 38%; border-radius: 26px; background: linear-gradient(115deg, #0000 58%, #ffffff12 0 72%, #0000 0 78%, #ffffff12 0 83%, #0000 0) var(--tinta); box-shadow: 0 0 0 7px var(--kertas), 0 0 0 9.5px var(--tinta); }
 .kt-skip[data-step=tutup] .kt-door { transform: none; }
-.kt-hop { position: absolute; left: 50%; top: 50%; width: min(560px, calc(100% - 40px)); transform: translate(-50%, -50%); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 18px 22px; background: var(--navy); opacity: 0; transition: opacity .2s .34s; }
+.kt-hop { position: absolute; left: 50%; top: 50%; width: min(600px, calc(100% - 32px)); transform: translate(-50%, -50%); display: grid; grid-template-columns: auto minmax(70px, 1fr) auto; align-items: center; gap: 18px; padding: 18px 24px 22px; opacity: 0; transition: opacity .2s .34s; }
 .kt-skip[data-step=tutup] .kt-hop { opacity: 1; }
 .kt-skip[data-step=buka] .kt-hop { transition-delay: 0s; }
-.kt-hop > span { color: var(--pale); }
-.kt-hop strong { display: block; font-size: 24px; line-height: 1.1; }
-.kt-hop-line { position: relative; height: 8px; min-width: 60px; background: var(--line); }
-.kt-hop-line i { position: absolute; left: 0; top: 50%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: #fff; border: 5px solid var(--navy); }
-.kt-skip[data-step] .kt-hop-line i { left: 100%; transition: left 1.1s .5s cubic-bezier(.5, 0, .2, 1); }
-.kt-speed { grid-area: speed; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 16px; }
-.kt-ui .kt-pace { padding: 0 14px; border: 1.5px solid var(--navy); background: #fff; font-weight: 700; }
-.kt-ui .kt-pace[aria-pressed=true] { background: var(--navy); color: #fff; }
-.kt-pace kbd { margin-left: 8px; opacity: .7; }
-@media (prefers-reduced-motion: reduce) { .kt-door { transform: none !important; opacity: 0; transition: opacity .4s; } .kt-skip[data-step=tutup] .kt-door { opacity: 1; } .kt-skip[data-step] .kt-hop-line i { transition: none; } }
-@media (max-width: 640px) { .kt-ride:not([data-alight]) .kt-next { display: none; } .kt-ride .kt-toward { display: none; } .kt-speed { justify-content: center; } }
+.kt-hop > span { max-width: 180px; color: var(--tinta-2); line-height: 1.15; }
+.kt-hop > p { max-width: 220px; }
+.kt-hop strong { display: block; font-size: 25px; line-height: 1.1; }
+.kt-hop-line { position: relative; height: 8px; background: var(--line); box-shadow: 0 0 0 1.5px var(--tinta); }
+.kt-hop-line i { position: absolute; inset: 0; }
+.kt-hop-line i::before { content: ""; position: absolute; left: 0; top: 50%; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: var(--aksen); border: 4px solid var(--tinta); }
+.kt-skip[data-step] .kt-hop-line i { transform: translateX(100%); transition: transform 1.1s .5s cubic-bezier(.5, 0, .2, 1); }
+html[data-kurangi-gerak] .kt-door { transform: none !important; opacity: 0; transition: opacity .4s; }
+html[data-kurangi-gerak] .kt-skip[data-step=tutup] .kt-door { opacity: 1; }
+html[data-kurangi-gerak] .kt-skip[data-step] .kt-hop-line i { transition: none; }
+@media (max-width: 480px) { .kt-hop { grid-template-columns: 1fr; gap: 16px; } .kt-hop-line { margin: 0 12px; } .kt-hop > :is(span, p) { max-width: none; } }

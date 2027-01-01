@@ -9,7 +9,7 @@ import bpy
 from mathutils import Vector
 
 AKAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KELUAR = os.path.join(AKAR, "dev", "seni", "model")
+KELUAR = os.path.join(AKAR, "public", "model")
 
 # Sama dengan BONES di src/tokyo/people/dimas.ts, sudah dalam sumbu Blender (x, -z, y).
 TULANG = {
@@ -94,7 +94,7 @@ def _tandai(o):
 
 
 def ekspor(objek, nama, rangka_=None):
-    """Tulis dev/seni/model/<nama>.glb. Isinya bentuk saja; gambar ada di T_<Nama>_D.webp dan T_<Nama>_M.webp."""
+    """Tulis public/model/<nama>.glb. Isinya bentuk saja; gambar ada di T_<Nama>_D.webp dan T_<Nama>_M.webp."""
     for o in objek:
         _terapkan(o)
         _tandai(o)

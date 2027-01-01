@@ -64,3 +64,9 @@ export function fail(e: Engine, at: number): void {
   [71, 67, 64, 59].forEach((m, i) => tone(e, { at: at + i * 0.24, hz: midiToHz(m), length: 0.8 + i * 0.25, gain: 0.14, type: 'triangle', attack: 0.02, wet: 0.5 }));
   [52, 55, 59].forEach((m) => tone(e, { at: at + 0.8, hz: midiToHz(m), length: 2, gain: 0.06, attack: 0.1, wet: 0.5 }));
 }
+
+/** Cap menekan kertas: hentakan kayu, lalu kertasnya. */
+export function stamp(e: Engine, at: number): void {
+  burst(e, { at, length: 0.16, gain: 0.5, hz: 420, to: 90, brown: true, wet: 0.15 });
+  burst(e, { at: at + 0.012, length: 0.05, gain: 0.07, hz: 2400, filter: 'bandpass', q: 0.8 });
+}

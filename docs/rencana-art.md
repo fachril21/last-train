@@ -1,6 +1,6 @@
 # Rencana art: model dan gambar yang lebih detail
 
-Status: tahap 0-6 selesai sebagai contoh di `dev/seni.html` (30 Desember 2026), menunggu persetujuan. Tahap 7 belum dimulai. Dasarnya "Brief Art Style Anime Grafis" dan adegan contoh `dev/gaya.html`.
+Status: tahap 0-6 selesai sebagai contoh di `dev/seni.html` (30 Desember 2026), disetujui untuk dicoba di satu stasiun. Tahap 7 belum dimulai. Dasarnya "Brief Art Style Anime Grafis" dan adegan contoh `dev/gaya.html`.
 
 Urutannya mengikuti brief: satu potongan contoh dulu (tahap 0-6), tunjukkan, **berhenti menunggu persetujuan**, baru diterapkan ke game (tahap 7).
 
@@ -161,7 +161,38 @@ Laporannya memuat screenshot, jumlah segitiga, ukuran tekstur, draw call, dan ya
 
 **Berhenti di sini. Tunggu persetujuan.**
 
-### 7. Terapkan ke game (sangat besar, direncanakan ulang setelah disetujui)
+### 7. Terapkan ke game (sangat besar)
+
+**Berubah sejak contoh dibuat (31 Desember 2026):** pemain sekarang mencari rute sendiri ([rencana-mekanik.md](rencana-mekanik.md)), dan menu dirombak ([rencana-menu.md](rencana-menu.md)). Akibatnya:
+
+- HP hanya peta, tujuan, dan jam janji. Kartu rute dan panel petunjuk besar di contoh tidak dipakai; panel itu hanya muncul setelah bertanya ke petugas.
+- **Papan stasiun jadi yang paling penting.** Nomor peron, huruf jalur, dan arah harus terbaca dari jarak yang sama atau lebih jauh daripada sekarang. Ini syarat lulus stasiun pertama.
+- Kaki bergeser dan orang yang menembus tokoh sudah dibereskan di game, jadi model baru memakai gerak dari game.
+
+**Stasiun pertama: Gotokuji.** Selesai kalau bisa dimainkan utuh dari gerbang sampai naik kereta, minimal 120 fps di RTX 3060 dan 45 fps di grafis AMD (dengan pilihan "ringan" kalau perlu), tekstur di bawah 200 MB, lalu berhenti untuk dicoba. Stasiun lain tetap memakai gaya lama sampai itu disetujui.
+
+#### Hasil Gotokuji
+
+| | Target | Hasil (1080p, build produksi) |
+|---|---|---|
+| RTX 3060 | 120 fps | 1,6-2,4 ms per gambar |
+| Grafis bawaan AMD | 45 fps | 14-16 ms, p95 di peron sore 32 ms |
+| Memori tekstur | di bawah 200 MB | 205-222 MB, belum tercapai |
+| Siap sejak judul | - | 3-5 detik RTX, 27-30 detik AMD. Sebelum siap, stasiun lama yang tampil |
+
+Penilai yang tidak ikut membuat memberi 7/10, kemiripan Persona 5 3/10, tidak ada yang terasa menjiplak.
+
+**Sudah dibereskan dari penilaian:** bayangan kaki tokoh, papan setengah tembus, jam yang menutupi papan, bercak terang di kereta saat malam, orang pucat di kualitas Ringan, dan shader yang baru disiapkan saat naik kereta.
+
+**Belum, urut dari yang paling terasa:**
+1. Kereta dan penumpangnya masih gaya lama, berdiri di sebelah tokoh baru.
+2. Stasiun lain masih gaya lama, jadi pergantiannya terasa seperti dua game.
+3. Di sisi kanan tangga, dinding menutupi sekitar 40% layar. Kameranya sengaja tidak diubah karena rasanya sudah disetujui.
+4. Papan jadwal di aula tertutup label nama stasiun (dibereskan bersama HUD baru).
+5. Tampilan dari atas: tokoh sulit ditemukan dan nomor peron tidak terlihat.
+6. Hanya 12 rupa orang, jadi ada yang kembar berdekatan.
+
+Urutan lengkapnya sesudah itu:
 
 1. **Stasiun:** pembuat stasiun otomatis tetap dipakai, tapi potongannya (tiang, tangga, gerbang, toko, papan) diganti dengan model baru.
 2. **Orang ramai:** gerak 260 orang di GPU tetap dipakai, dengan model baru yang punya versi sederhana untuk jarak jauh.

@@ -1,11 +1,13 @@
 import { type Rng, mulberry32 } from '../core/rng.ts';
 
 /** Jalur suara: suasana → duck ─┐
- *                efek ─────────┼→ master → limiter → pengaman puncak → speaker
- *                gema (kirim) ─┘ */
+ *                efek ─────────┤
+ *          pengumuman ─────────┼→ master → limiter → pengaman puncak → speaker
+ *                gema ─────────┘   Tiap jalur punya kiriman gema sendiri, supaya yang dimatikan tidak tersisa gaungnya. */
 export interface Engine {
   readonly ctx: BaseAudioContext;
-  readonly master: GainNode; readonly duck: GainNode; readonly ambience: GainNode; readonly sfx: GainNode; readonly reverb: GainNode;
+  readonly master: GainNode; readonly duck: GainNode; readonly ambience: GainNode; readonly sfx: GainNode; readonly voice: GainNode;
+  readonly reverb: GainNode; readonly ambienceReverb: GainNode; readonly voiceReverb: GainNode; // reverb: kiriman gema efek
   readonly white: AudioBuffer; readonly brown: AudioBuffer; readonly murmur: AudioBuffer;
   readonly rng: Rng;
 }
@@ -25,7 +27,7 @@ function ceilingCurve(): Float32Array<ArrayBuffer> {
 const LOOP_RATE = 22050, SPEECH_RATE = 16000, LOUDNESS = 0.2; // laju rendah cukup untuk suara gelap dan tiga kali lebih murah dibuat
 
 /** Samakan kenyaringan rata-rata semua putaran, supaya angka gain di tempat lain bisa dibandingkan. */
-function level(buffer: AudioBuffer): AudioBuffer {
+export function level(buffer: AudioBuffer): AudioBuffer {
   let sum = 0;
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
   for (const d of channels) for (let i = 0; i < d.length; i++) sum += d[i]! * d[i]!;
@@ -91,17 +93,21 @@ function impulse(ctx: BaseAudioContext, rng: Rng): AudioBuffer {
 
 export function createEngine(ctx: BaseAudioContext, seed: number): Engine {
   const rng = mulberry32(seed), gain = (value: number) => { const g = ctx.createGain(); g.gain.value = value; return g; };
-  const master = gain(1), duck = gain(1), ambience = gain(1), sfx = gain(1), reverb = gain(1);
+  const master = gain(1), duck = gain(1), ambience = gain(1), sfx = gain(1), voice = gain(1), reverb = gain(1), ambienceReverb = gain(1), voiceReverb = gain(1);
   const limiter = ctx.createDynamicsCompressor(), shaper = ctx.createWaveShaper(), convolver = ctx.createConvolver(), wet = gain(0.55);
   limiter.threshold.value = -9; limiter.knee.value = 6; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.25;
   shaper.curve = ceilingCurve();
   convolver.buffer = impulse(ctx, rng);
   ambience.connect(duck).connect(master);
-  sfx.connect(master);
-  reverb.connect(convolver).connect(wet).connect(master);
+  for (const bus of [sfx, voice]) bus.connect(master);
+  for (const send of [reverb, ambienceReverb, voiceReverb]) send.connect(convolver);
+  convolver.connect(wet).connect(master);
   master.connect(limiter).connect(shaper).connect(ctx.destination);
-  return { ctx, master, duck, ambience, sfx, reverb, rng, white: noiseBuffer(ctx, 3, rng, false), brown: noiseBuffer(ctx, 5, rng, true), murmur: murmurBuffer(ctx, rng) };
+  return { ctx, master, duck, ambience, sfx, voice, reverb, ambienceReverb, voiceReverb, rng, white: noiseBuffer(ctx, 3, rng, false), brown: noiseBuffer(ctx, 5, rng, true), murmur: murmurBuffer(ctx, rng) };
 }
+
+/** Kenyaringan jalur dari tuas 0..100. Dikuadratkan supaya perubahannya rata di telinga; di `normal` sama dengan racikan asli. */
+export const loudnessOf = (value: number, normal: number): number => (value / normal) ** 2;
 
 export interface ToneOptions { at: number; hz: number; to?: number; length: number; gain: number; attack?: number; type?: OscillatorType; wet?: number; dest?: AudioNode }
 
@@ -115,7 +121,7 @@ export function tone(e: Engine, o: ToneOptions): void {
   g.gain.linearRampToValueAtTime(o.gain, o.at + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, o.at + Math.max(attack + 0.01, o.length));
   osc.connect(g).connect(o.dest ?? e.sfx);
-  if (o.wet) { const w = ctx.createGain(); w.gain.value = o.wet; g.connect(w).connect(e.reverb); }
+  if (o.wet) { const w = ctx.createGain(); w.gain.value = o.wet; g.connect(w).connect(o.dest === e.ambience ? e.ambienceReverb : e.reverb); }
   osc.start(o.at);
   osc.stop(o.at + o.length + 0.05);
 }
@@ -134,7 +140,7 @@ export function burst(e: Engine, o: BurstOptions): void {
   g.gain.linearRampToValueAtTime(o.gain, o.at + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, o.at + Math.max(attack + 0.01, o.length));
   src.connect(f).connect(g).connect(o.dest ?? e.sfx);
-  if (o.wet) { const w = ctx.createGain(); w.gain.value = o.wet; g.connect(w).connect(e.reverb); }
+  if (o.wet) { const w = ctx.createGain(); w.gain.value = o.wet; g.connect(w).connect(o.dest === e.ambience ? e.ambienceReverb : e.reverb); }
   src.start(o.at, e.rng() * 2.5);
   src.stop(o.at + o.length + 0.05);
 }

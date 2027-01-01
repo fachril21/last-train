@@ -1,17 +1,18 @@
 import { type Engine, burst, tone } from './engine.ts';
 import { midiToHz } from './melody.ts';
+import { RECORDINGS, type Loop, type Recording, crowdLevels } from './rekaman.ts';
 
 export interface Scene { place: 'judul' | 'aula' | 'peron' | 'kereta' | 'terowongan'; crowd: number; night: number; speed: number }
-type LayerName = 'murmur' | 'hum' | 'wind' | 'rumble' | 'roar' | 'motor' | 'crickets';
+type LayerName = Recording | 'murmur' | 'hum' | 'wind' | 'rumble' | 'roar' | 'motor' | 'crickets';
 interface Layer { readonly gain: GainNode; readonly filter: BiquadFilterNode }
 
-const FADE = 0.9, TOP_SPEED = 25, RAIL = 25, BOGIE = 2.1, LOOKAHEAD = 0.35;
+const FADE = 0.9, TOP_SPEED = 25, RAIL = 25, BOGIE = 2.1, LOOKAHEAD = 0.35, OPEN_HZ = 14000, MUFFLED_HZ = 900;
 const PAD_CHORDS = [[50, 57, 62, 66, 69], [47, 54, 62, 66, 71], [43, 55, 59, 62, 69], [45, 52, 61, 64, 69]], PAD_BAR = 7;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
 
 /** Lapisan suasana yang selalu berputar; ganti adegan = geser volume (crossfade), bukan memotong suara. */
 export class Ambience {
-  private readonly layers: Record<LayerName, Layer>;
+  private readonly layers: Record<Exclude<LayerName, Recording>, Layer> & Partial<Record<Recording, Layer>>;
   private readonly motor: OscillatorNode;
   private readonly sources: AudioScheduledSourceNode[] = [];
   private scene: Scene = { place: 'judul', crowd: 0, night: 0, speed: 0 };
@@ -37,14 +38,14 @@ export class Ambience {
     const { ctx } = this.e, filter = ctx.createBiquadFilter(), gain = ctx.createGain();
     filter.type = type; filter.frequency.value = hz; filter.Q.value = q; gain.gain.value = 0;
     source.connect(filter).connect(gain).connect(this.e.ambience);
-    if (wet) { const w = ctx.createGain(); w.gain.value = wet; gain.connect(w).connect(this.e.reverb); }
+    if (wet) { const w = ctx.createGain(); w.gain.value = wet; gain.connect(w).connect(this.e.ambienceReverb); }
     return { gain, filter };
   }
 
-  private layer(buffer: AudioBuffer, type: BiquadFilterType, hz: number, q: number, wet = 0): Layer {
+  private layer(buffer: AudioBuffer, type: BiquadFilterType, hz: number, q: number, wet = 0, [start, end] = [0, buffer.duration], from = this.e.rng()): Layer {
     const src = this.e.ctx.createBufferSource();
-    src.buffer = buffer; src.loop = true;
-    src.start(0, this.e.rng() * buffer.duration);
+    src.buffer = buffer; src.loop = true; src.loopStart = start; src.loopEnd = end;
+    src.start(0, start + from * (end - start));
     this.sources.push(src);
     return this.wire(src, type, hz, q, wet);
   }
@@ -62,6 +63,12 @@ export class Ambience {
     return this.layer(buffer, 'highpass', 2500, 0.5);
   }
 
+  /** Ganti gumam buatan dengan rekaman asli, pelan-pelan. Titik mulainya beda tiap sesi, tidak ikut benih. */
+  useRecordings(loops: Record<Recording, Loop>): void {
+    for (const id of RECORDINGS) this.layers[id] = this.layer(loops[id].buffer, 'lowpass', OPEN_HZ, 0.5, 0, loops[id].bounds, Math.random());
+    this.apply(this.e.ctx.currentTime);
+  }
+
   /** Aman dipanggil tiap frame: node hanya disentuh kalau nilainya benar-benar berubah. */
   setScene(s: Scene): void {
     const next: Scene = { place: s.place, crowd: Math.round(clamp01(s.crowd) * 20) / 20, night: Math.round(clamp01(s.night) * 20) / 20, speed: Math.round(Math.max(0, s.speed || 0) * 2) / 2 };
@@ -75,7 +82,7 @@ export class Ambience {
   apply(at: number): void {
     const { place, crowd, night, speed } = this.scene, v = clamp01(speed / TOP_SPEED), riding = place === 'kereta' || place === 'terowongan', under = place === 'terowongan';
     const level: Record<LayerName, number> = {
-      murmur: place === 'aula' ? 0.04 + crowd * 0.17 : place === 'peron' ? 0.03 + crowd * 0.16 : riding ? crowd * 0.05 : 0,
+      ...crowdLevels(place, crowd, !!this.layers.ramai),
       hum: place === 'aula' ? 0.13 : place === 'peron' ? 0.07 : riding ? 0.12 : 0.03,
       wind: place === 'peron' ? 0.3 + night * 0.08 : riding && !under ? 0.04 + v * 0.22 : place === 'judul' ? 0.09 : 0,
       rumble: riding ? 0.06 + v * 0.22 : 0,
@@ -83,9 +90,10 @@ export class Ambience {
       motor: riding ? 0.018 * Math.min(1, v * 6) * (1 - v * 0.55) : 0,
       crickets: place === 'peron' ? 0.02 * clamp01((night - 0.5) * 2) : place === 'judul' ? 0.008 * night : 0,
     };
-    for (const name of Object.keys(level) as LayerName[]) this.layers[name].gain.gain.setTargetAtTime(level[name], at, FADE / 3);
+    for (const name of Object.keys(level) as LayerName[]) this.layers[name]?.gain.gain.setTargetAtTime(level[name], at, FADE / 3);
     this.layers.rumble.filter.frequency.setTargetAtTime(95 + v * 190, at, 0.4);
     this.layers.roar.filter.frequency.setTargetAtTime(240 + v * 330, at, 0.4);
+    this.layers.ramai?.filter.frequency.setTargetAtTime(riding ? MUFFLED_HZ : OPEN_HZ, at, 0.4);
     this.motor.frequency.setTargetAtTime(110 + v * 420, at, 0.25);
   }
 

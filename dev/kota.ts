@@ -7,7 +7,7 @@ import { PLATFORM_Y, type Line, type Station } from '../src/tokyo/types.ts';
 import { createCityView, createSurroundings } from '../src/tokyo/world/city/index.ts';
 import { skyAt } from '../src/tokyo/world/sky.ts';
 
-/** Halaman uji: ?v=judul|rute|fokus|jalan &t=jam &s=stasiun &cam=peron|ujung|aula|atas|luar &l=landmark &data=contoh &awal=detik */
+/** Halaman uji: ?v=judul|rute|fokus|jalan &cepat=beda|sama|sejajar|ekspres|pendek|kosong (rute tercepat, untuk v=rute) &t=jam &s=stasiun &cam=peron|ujung|aula|atas|luar &l=landmark &data=contoh &awal=detik */
 const q = new URLSearchParams(location.search), hour = Number(q.get('t') ?? 22), time = hour * 3600, view = q.get('v') ?? 'judul';
 const sample = q.get('data') === 'contoh', stations: readonly Station[] = sample ? CONTOH_STATIONS : STATIONS, lines: readonly Line[] = sample ? CONTOH_LINES : LINES;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -35,11 +35,20 @@ function city(): void {
   const list = lines.flatMap((l) => l.stops.slice(1).flatMap((to, i) => (i % 3 ? [] : [{ lineId: l.id, from: l.stops[i]!, to, k: (i * 0.37) % 1 }, { lineId: l.id, from: to, to: l.stops[i]!, k: (i * 0.61) % 1 }])));
   const a = lines[0]!, legs = [{ lineId: a.id, stops: a.stops.slice(2, 10) }], b = lines.find((l) => l !== a && l.stops.indexOf(a.stops[Math.min(9, a.stops.length - 1)]!) >= 0);
   if (b) { const i = b.stops.indexOf(a.stops[Math.min(9, a.stops.length - 1)]!); legs.push({ lineId: b.id, stops: i + 4 < b.stops.length ? b.stops.slice(i, i + 7) : b.stops.slice(Math.max(0, i - 6), i + 1).reverse() }); }
-  const stops = legs.flatMap((l) => l.stops);
+  const part = (lineId: string, from: string, to: string) => { const s = lines.find((l) => l.id === lineId)!.stops, i = s.indexOf(from), j = s.indexOf(to); return { lineId, stops: i < j ? s.slice(i, j + 1) : s.slice(j, i + 1).reverse() }; };
+  const cases: Readonly<Record<string, () => { mine: typeof legs; best: typeof legs }>> = { // butuh data asli
+    sama: () => ({ mine: legs, best: legs }), kosong: () => ({ mine: [], best: legs }),
+    pendek: () => ({ mine: [part('lentera', 'shibuya', 'omotesando')], best: [part('lentera', 'shibuya', 'omotesando')] }),
+    sejajar: () => ({ mine: [part('cincin', 'shinagawa', 'tokyo')], best: [part('pesisir', 'shinagawa', 'tokyo')] }), // stasiun yang sama lewat jalur lain
+    ekspres: () => ({ mine: [part('senja', 'shinjuku', 'gotokuji')], best: [{ lineId: 'senja', stops: ['shinjuku', 'yoyogi-uehara', 'shimo-kitazawa', 'kyodo'] }] }), // kereta cepat melewati stasiun kereta lokal
+    beda: () => ({ mine: [part('poros', 'nakano', 'kanda'), part('cincin', 'kanda', 'ueno')], best: [part('poros', 'nakano', 'shinjuku'), part('nila', 'shinjuku', 'ginza'), part('lentera', 'ginza', 'ueno')] }),
+  };
+  const { mine, best } = cases[q.get('cepat') ?? '']?.() ?? { mine: legs, best: null };
+  const stops = [...mine, ...(best ?? [])].flatMap((l) => l.stops);
   if (view !== 'judul') {
     v.focus(view === 'dekat' ? stops.slice(0, 3) : stops);
-    if (view === 'rute') v.showRoute(legs);
-    v.setMarkers([{ id: 'a', station: stops[0]!, color: '#2fd08a', label: 'A' }, { id: 'b', station: stops.at(-1)!, color: '#ff5a5a', label: 'B' }, { id: 'r', station: stops[5]!, color: '#ffd23a', label: 'Bayangan' }]);
+    if (view === 'rute') v.showRoute(mine, best);
+    v.setMarkers([{ id: 'a', station: stops[0]!, color: '#2fd08a', label: 'A' }, { id: 'b', station: stops.at(-1)!, color: '#ff5a5a', label: 'B' }, { id: 'r', station: stops[Math.min(5, stops.length - 1)]!, color: '#ffd23a', label: 'Bayangan' }]);
   }
   for (let i = 0; i < Number(q.get('awal') ?? 0) * 10; i++) v.update(time, 0.1, []);
   loop((dt) => { clock += dt; v.update(time, dt, list.map((t) => ({ ...t, t: (t.k + clock * 0.06) % 1 }))); renderer.render(v.scene, v.camera); }, (w, h) => v.resize(w, h));
@@ -76,7 +85,9 @@ addEventListener('error', (e) => report.errors.push(e.message));
 function leak(): void {
   const names = new Map(stations.map((s) => [s.id, s.name])), plan = buildPlan(stations[0]!, servicesOf(lines), (id) => names.get(id) ?? id), camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
   for (let i = 0; i < 3; i++) {
-    const v = createCityView(stations, lines); v.showRoute([{ lineId: lines[0]!.id, stops: lines[0]!.stops.slice(0, 4) }]); v.setMarkers([{ id: 'a', station: stations[0]!.id, color: '#2fd08a', label: 'A' }]); v.update(time, 0.1, []); renderer.render(v.scene, v.camera); v.dispose();
+    const v = createCityView(stations, lines); v.setMarkers([{ id: 'a', station: stations[0]!.id, color: '#2fd08a', label: 'A' }]);
+    for (const n of [4, 6]) { const legs = [{ lineId: lines[0]!.id, stops: lines[0]!.stops.slice(0, n) }]; v.showRoute(legs, legs); v.update(time, 0.1, []); renderer.render(v.scene, v.camera); }
+    v.dispose();
     const s = createSurroundings(plan, { time }), scene = new THREE.Scene(); scene.add(s.group); renderer.render(scene, camera); s.dispose();
   }
   report.errors.push(`sisa geometri ${renderer.info.memory.geometries}, tekstur ${renderer.info.memory.textures}`); report.ready = true;

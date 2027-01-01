@@ -5,6 +5,7 @@ import { RASA } from '../core/rasa.ts';
 import { CameraRoom } from './halangan.ts';
 import { type Car, type Pose, gaze, insideCar, orbit, poseOf, turnVia, wrap } from './orbit.ts';
 import { chase } from './sela.ts';
+import { reducedMotion } from './setelan.ts';
 
 const DISTANCE = 6.5, TOP_HEIGHT = 34, TOP_BACK = 15, FOLLOW_DELAY = 1.2, FOLLOW = 14;
 const PITCH = 0.32, MIN_PITCH = -0.1, MAX_PITCH = 1.1, DRAG = 0.005, PATH_TURN = 1.8, MANUAL_TURN = 0.9, NO_TURN = 2.6;
@@ -29,7 +30,6 @@ export class FollowCamera {
   private high = 0; // tinggi kamera di gambar sebelumnya
   private wide = 0;
   private fov = 60;
-  private readonly calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
   private roomPlan: StationPlan | null = null;
   private room!: CameraRoom;
 
@@ -184,7 +184,7 @@ export class FollowCamera {
     this.lens();
   }
   private lens(): void {
-    const fov = this.fov + (this.calm?.matches ? 0 : this.wide * RASA.kameraLebarLari);
+    const fov = this.fov + (reducedMotion() ? 0 : this.wide * RASA.kameraLebarLari);
     if (fov === this.camera.fov) return;
     this.camera.fov = fov;
     this.camera.updateProjectionMatrix();

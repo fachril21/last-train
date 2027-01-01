@@ -1,19 +1,20 @@
-import { reducedMotion } from '../dom.ts';
+import { reducedMotion } from '../../game/setelan.ts';
 import type { Pt } from './geometry.ts';
 
 /** Kamera peta: geser, zoom, dan luncuran ke sekumpulan titik. */
 export interface View { readonly k: number; readonly x: number; readonly y: number }
 export interface Size { readonly w: number; readonly h: number }
 
-const FIT_MS = 320, MAX_SCALE = 170;
+const FIT_MS = 320, MAX_SCALE = 260, TOOLS_ROOM = 64;
 const ease = (t: number) => 1 - (1 - t) ** 3;
 
 export function fitView(points: readonly Pt[], size: Size, cap: number): View | null {
   if (points.length === 0 || size.w === 0) return null;
   const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const padX = Math.min(100, size.w * 0.15), padY = Math.min(80, size.h * 0.17);
-  const k = Math.min(cap, (size.w - padX * 2) / Math.max(0.5, x1 - x0), (size.h - padY * 2) / Math.max(0.5, y1 - y0));
-  return { k, x: size.w / 2 - ((x0 + x1) / 2) * k, y: size.h / 2 - ((y0 + y1) / 2) * k };
+  const h = size.h - TOOLS_ROOM; // baris tombol di bawah tidak boleh menutupi posisi dan tujuan
+  const padX = Math.min(120, size.w * 0.27), padY = Math.min(80, Math.max(48, h * 0.2)); // papan nama melebar ke dua sisi titiknya
+  const k = Math.min(cap, (size.w - padX * 2) / Math.max(0.5, x1 - x0), (h - padY * 2) / Math.max(0.5, y1 - y0));
+  return { k, x: size.w / 2 - ((x0 + x1) / 2) * k, y: h / 2 - ((y0 + y1) / 2) * k };
 }
 
 export class MapCamera {

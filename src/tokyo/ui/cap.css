@@ -1,0 +1,3 @@
+/* Tinta cap: warna, miring, geser, dan noda diisi `gambarCap`. Ukuran diatur pemakainya. */
+.kt-cap { display: block; width: 100%; height: 100%; padding: 3%; overflow: visible; color: var(--tinta-cap); rotate: var(--miring); translate: var(--gx) var(--gy); mask: var(--noda-tinta) var(--noda) / 256px; transition: scale var(--cepat); }
+.kt-cap text { text-anchor: middle; font-weight: 700; }

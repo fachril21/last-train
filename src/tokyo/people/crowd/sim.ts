@@ -11,7 +11,7 @@ const MAX_DT = 0.1, FADE_TIME = 0.35, LANE = 2.62, EDGE = 0.28, STUCK_LIMIT = 0.
 const SPAWN_ROOM = 1.5, GATE_VIEW = 4, ALIGHT_GAP = 0.55, RESERVE = 0.1, MAX_QUEUED = 0.44;
 const NEAR_X = 38, FAR_X = 46, STAIR_VIEW = 11, NO_TARGET = 99999, DEEP = 4, BUSY_PLATFORM = 0.24, BUSY_HALL = 0.36;
 
-export interface CrowdInput { readonly player: Point; readonly vel?: Point; readonly openTracks: readonly string[]; readonly loads?: Loads }
+export interface CrowdInput { readonly player: Point; readonly vel?: Point; readonly openTracks: readonly string[]; readonly loads?: Loads; readonly clear?: number } // clear: jarak dari player yang dikosongkan dari gambar, untuk kamera judul
 
 /** Simulasi murni (tanpa three): orang masuk gerbang, turun, antre, naik kereta; yang turun naik ke aula lalu pindah peron atau keluar. */
 export class CrowdSim {

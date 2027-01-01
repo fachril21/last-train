@@ -1,0 +1,158 @@
+/* Judul. Papan memakai titik hilang yang sama dengan kamera game/latar-judul.ts: fov 40 di tinggi 720 = jarak 989 px, garis mata di 69%. */
+.kt-title { position: absolute; inset: 0; perspective: 989px; perspective-origin: var(--horison-x, 56%) 69%; overflow: hidden; --besi: #20222b; --keping: #1f2d49; --keping-2: #18243d; --nyala: var(--aksen); }
+/* Gambar diam sampai peron 3D siap; latar-judul.ts memasang data-latar-judul. */
+.kt-judul-diam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 43% 50%; }
+html[data-latar-judul] .kt-judul-diam { opacity: 0; transition: opacity .4s; } /* kembali ke gambar diam seketika: kanvasnya mungkin kosong */
+.kt-judul-gantungan { position: absolute; inset: 0; transform-style: preserve-3d; will-change: translate; pointer-events: none; } /* bidang ini ada di depan sisi kiri papan, jadi tanpa ini kliknya tertelan */
+.kt-judul-baris, .kt-judul-plat { pointer-events: auto; }
+.kt-judul-papan-nama, .kt-judul-jadwal { position: absolute; transform: rotateY(-8deg); transform-style: preserve-3d; transition: transform .38s cubic-bezier(.5, 0, .8, .3), opacity .16s .2s; }
+.kt-judul-pergi .kt-judul-papan-nama { transform: rotateY(-8deg) translate3d(-260px, -120px, 260px); opacity: 0; }
+.kt-judul-pergi .kt-judul-jadwal { transform: rotateY(-8deg) translate3d(420px, -60px, 320px); opacity: 0; }
+
+/* Tiang gantung sampai ke balok hijau di tepi atas layar. */
+.kt-judul-papan-nama::before, .kt-judul-papan::before { content: ""; position: absolute; left: 64px; right: 64px; bottom: calc(100% + 3px); height: 140px; background: linear-gradient(90deg, #4a4d5a 0 4px, var(--besi) 4px 13px, #0000 13px calc(100% - 13px), #4a4d5a calc(100% - 13px) calc(100% - 9px), var(--besi) calc(100% - 9px)); }
+
+/* Papan nama: badan putih seperti papan stasiun, tebal di sisi kanan dan bawah. */
+.kt-judul-papan-nama { left: 36px; top: 58px; width: 462px; height: 158px; display: grid; grid-template: 1fr 36px / auto 1fr auto; column-gap: 16px; background: var(--kertas); box-shadow: 0 0 0 3px var(--tinta), inset 0 0 0 5px #fff; }
+.kt-judul-papan-nama::after { content: ""; position: absolute; left: calc(100% + 2px); top: -3px; bottom: -3px; width: 34px; background: #3a4a48; border: solid var(--tinta); border-width: 3px 0; transform-origin: 0 50%; transform: rotateY(90deg); }
+.kt-judul-papan-nama h1 { align-self: center; font: 700 63px/.86 var(--huruf); font-stretch: 82%; letter-spacing: -.5px; word-spacing: 100vw; color: var(--tinta); position: relative; top: 6px; }
+.kt-judul-bulan { align-self: center; width: 88px; height: 88px; margin-left: 20px; border-radius: 50%; border: 6px solid var(--aman); background: radial-gradient(circle farthest-side at 64% 38%, var(--tinta) 58%, #0000 60%), radial-gradient(circle farthest-side at 47% 53%, var(--aksen) 64%, #0000 66%), var(--tinta); }
+.kt-ui .kt-judul-shuden { align-self: center; margin-right: 20px; writing-mode: vertical-rl; font-size: 50px; line-height: 1; color: var(--aman); }
+.kt-ui .kt-judul-papan-nama p { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding: 0 20px 2px; background: var(--aman); color: #fff; font-weight: 600; font-size: 16px; }
+
+/* Papan jadwal lipat. */
+.kt-judul-jadwal { right: 40px; top: 62px; width: 712px; }
+.kt-judul-papan { position: relative; padding: 0 16px 16px; background: #2a3040; border-radius: 6px; box-shadow: 0 0 0 3px var(--tinta), inset 0 3px 0 #59617a, inset 0 -5px 0 #1b202c; }
+.kt-judul-kepala, .kt-judul-baris { --kolom: 78px 344px minmax(0, 1fr); }
+.kt-ui .kt-judul-kepala { display: grid; grid-template-columns: var(--kolom); column-gap: 14px; padding: 12px 14px 9px; color: #d5d9e4; font-size: 15px; font-weight: 600; }
+.kt-judul-baris { position: relative; display: grid; grid-template-columns: var(--kolom); column-gap: 14px; align-items: center; width: 100%; min-height: 66px; margin-top: 4px; padding: 8px 14px; border: 0; border-radius: 3px; background: #111a2d; color: var(--kertas); font: 400 16px/1.25 var(--huruf); text-align: left; cursor: pointer; }
+.kt-judul-waktu { font-weight: 600; font-size: 17px; }
+.kt-judul-ket, .kt-judul-pesan { color: #cdd3df; font-size: 16px; }
+.kt-judul-teks { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.kt-judul-keping { display: flex; gap: 2px; pointer-events: none; } /* hurufnya diganti saat fokus; kalau ia yang tertekan, browser membatalkan kliknya */
+.kt-judul-keping i { flex: none; position: relative; width: 17px; height: 34px; border-radius: 2px; display: grid; place-items: center; font: 700 24px/1 var(--huruf); font-stretch: 85%; color: var(--kertas); background: linear-gradient(var(--keping) 50%, var(--keping-2) 50%); }
+.kt-judul-keping i:not(.kt-judul-sela)::after { content: ""; position: absolute; inset: calc(50% - .5px) 0 auto; height: 1px; background: #060a14b0; }
+.kt-judul-besar .kt-judul-keping i::after { height: 3px !important; }
+.kt-judul-keping .kt-judul-sela { width: 9px; background: none; }
+.kt-ui .kt-judul-keping .kt-judul-kanji { width: 26px; font-size: 20px; color: var(--aksen); }
+.kt-judul-keping .kt-judul-kanji:nth-last-child(2) { margin-left: 5px; }
+/* Matahari menyelinap di sela atap, sama seperti di badan kereta. */
+.kt-judul-papan::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: 6px; pointer-events: none; background: linear-gradient(112deg, #0000 47%, #fff3d814 47% 55%, #0000 55% 58%, #fff3d814 58% 73%, #0000 73%); }
+
+/* Baris besar */
+.kt-judul-besar { grid-template: auto auto auto / 1fr auto; min-height: 176px; padding: 12px 16px 14px; row-gap: 8px; }
+.kt-judul-besar > * { grid-column: 1 / -1; }
+.kt-judul-besar .kt-judul-waktu { font-size: 20px; }
+.kt-judul-besar .kt-judul-keping { gap: 4px; }
+.kt-judul-besar .kt-judul-keping i { width: 61px; height: 84px; border-radius: 4px; font-size: 72px; }
+.kt-judul-besar .kt-judul-ket { grid-column: 1; font-size: 19px; }
+.kt-judul-enter { grid-column: 2 !important; grid-row: 3; display: flex; gap: 10px; align-items: center; font-weight: 600; font-size: 19px; }
+.kt-judul-enter kbd { padding: 2px 9px 3px; border: 2px solid currentColor; border-radius: 5px; font: 600 15px/1.2 var(--huruf); }
+
+/* Terpilih: seluruh baris menyala, bukan cuma garis tepi. */
+.kt-judul-baris:is(:focus, :focus-within), .kt-title:not(:has(:focus)) .kt-judul-besar { --keping: #20304f; --keping-2: #14203a; background: var(--nyala); color: var(--tinta); }
+.kt-judul-baris:is(:focus, :focus-within) :is(.kt-judul-ket, .kt-judul-pesan), .kt-title:not(:has(:focus)) .kt-judul-besar .kt-judul-ket { color: var(--tinta); }
+.kt-ui .kt-judul-baris:focus-visible { outline: 3px solid #fff; outline-offset: 0; border-radius: 3px; box-shadow: 0 0 0 5px var(--tinta); z-index: 1; }
+/* Tanpa translate: di dalam bidang 3D, Chrome lalu mengira kliknya jatuh di papan, bukan di baris. */
+.kt-ui .kt-judul-baris:not(.kt-judul-tantang):active { box-shadow: 0 0 0 5px var(--tinta), inset 0 6px 0 #14203a59; }
+
+.kt-title:has(:focus) .kt-judul-besar:not(:focus) .kt-judul-enter { visibility: hidden; }
+
+/* Kolom kode */
+.kt-judul-tantang { cursor: default; row-gap: 3px; min-height: 86px; } /* cukup untuk pesan dua baris, jadi papan tidak memanjang */
+.kt-judul-tantang label { grid-column: 1 / 3; grid-row: 1 / 3; display: grid; grid-template-columns: 78px 1fr; column-gap: 14px; align-items: center; cursor: text; }
+.kt-judul-kode { display: flex; gap: 6px; min-width: 0; }
+.kt-judul-kode input { flex: 1; width: 0; min-width: 0; height: 34px; padding: 0 9px; border: 2px solid var(--garis); border-radius: 3px; background: var(--kertas); color: var(--tinta); font: 600 16px/1 var(--huruf); }
+.kt-judul-kode input::placeholder { color: #5b6479; opacity: 1; }
+.kt-judul-kode input[aria-invalid=true] { border-color: var(--awas); background: #ffe9e2; }
+.kt-ui .kt-judul-kode button { min-height: 34px; height: 34px; padding: 0 11px; border: 2px solid var(--garis); border-radius: 3px; background: var(--tinta); color: var(--kertas); font: 600 16px/1 var(--huruf); cursor: pointer; }
+.kt-ui .kt-judul-kode :focus-visible { outline: 3px solid var(--tinta); outline-offset: 1px; border-radius: 3px; box-shadow: none; }
+.kt-judul-pesan { grid-column: 3; font-size: 14px; line-height: 1.15; }
+.kt-judul-kode:has([aria-invalid=true]) + .kt-judul-pesan { font-weight: 700; }
+.kt-judul-kode:has([aria-invalid=true]) + .kt-judul-pesan::before { content: "! "; }
+
+/* Dua plat kecil yang bergantung di bawah papan. */
+.kt-judul-bawah { display: flex; gap: 22px; padding: 25px 34px 0; }
+.kt-judul-plat { position: relative; display: flex; align-items: baseline; gap: 12px; min-height: 46px; padding: 10px 20px 11px; border: 0; border-radius: 4px; background: var(--kertas); box-shadow: 0 0 0 2.5px var(--tinta), 0 4px 0 2.5px var(--tinta); color: var(--tinta); font: 600 18px/1.3 var(--huruf); cursor: pointer; }
+.kt-judul-plat small { font-size: 15px; font-weight: 400; color: var(--tinta-2); }
+.kt-judul-plat::before { content: ""; position: absolute; left: 20px; right: 20px; bottom: calc(100% + 2px); height: 23px; background: linear-gradient(90deg, var(--tinta) 0 2px, #8b90a0 2px 6px, var(--tinta) 6px 8px, #0000 8px calc(100% - 8px), var(--tinta) calc(100% - 8px) calc(100% - 6px), #8b90a0 calc(100% - 6px) calc(100% - 2px), var(--tinta) calc(100% - 2px)); }
+.kt-judul-plat:focus { background: var(--aksen); }
+.kt-judul-plat:focus small { color: var(--tinta); }
+.kt-ui .kt-judul-plat:active { box-shadow: 0 0 0 2.5px var(--tinta), inset 0 4px 0 #14203a59; }
+
+@media (max-width: 1180px) {
+  .kt-judul-papan-nama { left: 18px; width: 296px; height: 190px; grid-template-columns: auto 1fr; }
+  .kt-judul-bulan { width: 58px; height: 58px; margin-left: 14px; border-width: 5px; }
+  .kt-judul-papan-nama h1 { font-size: 54px; }
+  .kt-judul-shuden { display: none; }
+  .kt-judul-papan-nama { grid-template-rows: 1fr 56px; }
+  .kt-ui .kt-judul-papan-nama p { flex-direction: column; justify-content: center; align-items: flex-start; padding: 0 14px; font-size: 15px; line-height: 1.25; }
+  .kt-judul-jadwal { right: 14px; width: 672px; }
+  .kt-judul-besar .kt-judul-keping i { width: 57px; }
+}
+.kt-ui .kt-judul-catatan { font-size: 16px; font-weight: 400; color: var(--tinta); cursor: default; }
+/* Sentuh: sasaran jari 44 px, dan tidak ada tombol Enter. */
+@media (pointer: coarse) {
+  .kt-ui .kt-judul-kode :is(input, button) { height: 44px; min-height: 44px; }
+  .kt-judul-enter kbd { display: none; }
+}
+
+/* Layar sempit: papan menghadap lurus, tiap baris jadi dua tingkat. */
+@media (max-width: 900px), (max-height: 600px) {
+  .kt-title { perspective: none; }
+  .kt-judul-gantungan { overflow: hidden auto; pointer-events: auto; display: flex; flex-direction: column; gap: 30px; padding: max(16px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+  .kt-judul-papan-nama, .kt-judul-jadwal { position: relative; inset: auto; width: 100%; transform: none; }
+  .kt-judul-pergi .kt-judul-papan-nama { transform: translateY(-120px); }
+  .kt-judul-pergi .kt-judul-jadwal { transform: translateY(60px) scale(1.15); }
+  .kt-judul-papan-nama::after { display: none; }
+  .kt-judul-papan-nama { flex: none; height: 148px; grid-template: 1fr 32px / auto 1fr auto; }
+  .kt-judul-bulan { width: 58px; height: 58px; margin-left: 14px; border-width: 5px; }
+  .kt-judul-papan-nama h1 { font-size: 50px; }
+  .kt-ui .kt-judul-shuden { display: block; font-size: 38px; margin-right: 14px; }
+  .kt-ui .kt-judul-papan-nama p { flex-direction: row; justify-content: space-between; align-items: center; padding: 0 14px; font-size: 14px; }
+  .kt-ui .kt-judul-kepala { display: none; }
+  .kt-judul-papan { padding: 8px 8px 10px; }
+  .kt-judul-baris { grid-template-columns: 1fr auto; row-gap: 3px; min-height: 62px; padding: 7px 10px; }
+  .kt-judul-baris .kt-judul-nama { grid-column: 1; grid-row: 1; }
+  .kt-judul-baris .kt-judul-waktu { grid-column: 2; grid-row: 1; font-size: 15px; }
+  .kt-judul-baris .kt-judul-ket { grid-column: 1 / -1; grid-row: 2; font-size: 15px; }
+  .kt-judul-papan::before { height: 26px; } /* sampai ke papan nama di atasnya, tidak lebih */
+  .kt-judul-baris { column-gap: 8px; }
+  .kt-judul-keping { gap: 1.5px; }
+  .kt-judul-keping i { width: 14px; height: 28px; font-size: 21px; }
+  .kt-ui .kt-judul-keping .kt-judul-kanji { width: 19px; font-size: 16px; }
+  .kt-judul-besar { grid-template: auto auto auto / 1fr auto; min-height: 0; row-gap: 6px; }
+  .kt-judul-besar .kt-judul-waktu { grid-column: 1 / -1; grid-row: 1; }
+  .kt-judul-besar .kt-judul-nama { grid-column: 1 / -1; grid-row: 2; }
+  .kt-judul-besar .kt-judul-ket { grid-column: 1; grid-row: 3; font-size: 16px; }
+  .kt-judul-besar .kt-judul-keping { gap: 3px; }
+  .kt-judul-besar .kt-judul-keping i { flex: 1; width: auto; max-width: 50px; height: 54px; font-size: 44px; }
+  .kt-judul-enter { font-size: 17px; }
+  .kt-judul-tantang label { grid-column: 1 / -1; grid-row: 1; grid-template-columns: 1fr auto; }
+  .kt-judul-tantang .kt-judul-kode { grid-column: 1 / -1; }
+  .kt-judul-tantang .kt-judul-pesan { grid-column: 1 / -1; min-height: 17px; }
+  .kt-judul-bawah { flex-wrap: wrap; gap: 14px 12px; padding: 20px 4px 6px; }
+  .kt-judul-plat { padding: 9px 14px 10px; }
+  .kt-ui .kt-judul-catatan { font-size: 14px; min-height: 0; }
+  .kt-judul-catatan::before { display: none; }
+}
+@media (max-width: 900px) and (min-aspect-ratio: 1), (max-height: 600px) {
+  .kt-judul-gantungan { flex-direction: row; gap: 14px; }
+  .kt-judul-papan-nama { width: 250px; height: 168px; grid-template: 1fr 50px / auto 1fr; column-gap: 12px; }
+  .kt-judul-papan-nama h1 { font-size: 46px; }
+  .kt-ui .kt-judul-shuden { display: none; }
+  .kt-ui .kt-judul-papan-nama p { flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.25; }
+  .kt-judul-jadwal { flex: 1; width: auto; max-width: 660px; margin-left: auto; }
+  .kt-judul-papan::before { height: 140px; }
+  .kt-judul-baris .kt-judul-waktu { display: none; }
+  .kt-judul-baris:not(.kt-judul-besar) { min-height: 46px; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
+  .kt-judul-baris:not(.kt-judul-besar) .kt-judul-ket { grid-column: 2; grid-row: 1; text-align: right; line-height: 1.15; }
+  .kt-judul-besar { row-gap: 4px; }
+  .kt-judul-besar .kt-judul-keping i { height: 42px; font-size: 36px; }
+  .kt-judul-tantang label { grid-column: 1; grid-template-columns: 1fr; }
+  .kt-judul-tantang .kt-judul-kode { grid-column: 2; }
+  .kt-judul-tantang .kt-judul-pesan { text-align: right; }
+  .kt-judul-bawah { padding-top: 16px; }
+  .kt-judul-catatan { align-self: center; }
+}
+@media (max-aspect-ratio: 1) { .kt-judul-diam { object-position: 22% 50%; } }

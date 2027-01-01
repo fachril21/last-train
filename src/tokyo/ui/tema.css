@@ -1,0 +1,53 @@
+/* Gaya bersama semua layar: satu-satunya tempat token, lalu bentuk dasar berawalan kt-. Tepi bawah tegas ala cel shading, bukan bayangan kabur. */
+:root {
+  --tinta: #14203a; --tinta-2: #4b5670; --kertas: #f3f0e9; --kertas-2: #e3dfd4; --garis: #c9c4b6;
+  --jalur: #d9372b; --di-jalur: #fff; --aksen: #f2c230; --aman: #1d6b5c; --awas: #a3231a; --fokus: #1b62d1;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+  --r-kecil: 8px; --r-sedang: 12px; --r-besar: 20px; --r-penuh: 999px;
+  --tepi: 0 0 0 1.5px var(--tinta), 0 5px 0 1px var(--tinta); /* kedalaman panel */
+  --tekan: 0 0 0 1.5px var(--tinta), 0 1px 0 1px var(--tinta); /* --tepi saat tombol ditekan */
+  --huruf: "Bahnschrift", system-ui, "BIZ UDPGothic", "Yu Gothic UI", sans-serif;
+  --cepat: 160ms cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Akar layar; .kt-menu ikut memakainya. Dirancang di 1280x720, zoom menjaga proporsinya di layar besar. Jangan bersarang: zoom-nya berlipat. */
+.kt-skala, .kt-menu { color: var(--tinta); font: 400 16px/1.3 var(--huruf); }
+.kt-skala { font-variant-numeric: tabular-nums; } /* bukan .kt-menu: lebar angka jeda dan pengaturan yang disetujui akan bergeser */
+@media (min-width: 1500px) and (min-height: 840px) { .kt-skala, .kt-menu { zoom: 1.25; } }
+@media (min-width: 1800px) and (min-height: 1000px) { .kt-skala, .kt-menu { zoom: 1.5; } }
+@media (min-width: 2400px) and (min-height: 1350px) { .kt-skala, .kt-menu { zoom: 2; } }
+:is(.kt-skala, .kt-menu) [lang=ja] { font-family: "BIZ UDPGothic", "Yu Gothic UI", Meiryo, "Hiragino Sans", "Noto Sans CJK JP", sans-serif; font-weight: 700; letter-spacing: 0; }
+:is(.kt-skala, .kt-menu) :where(dl, dd) { margin: 0; }
+:is(.kt-skala, .kt-menu) :focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 7px var(--fokus); border-radius: var(--r-sedang); }
+
+/* Tombol. Turun ke tepi bawahnya saat ditekan. */
+.kt-ui .kt-tombol {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 8px 18px 10px; border-radius: var(--r-sedang); background: var(--kertas); color: var(--tinta);
+  box-shadow: var(--tepi); font: 600 17px/1.2 var(--huruf); transition: translate var(--cepat), box-shadow var(--cepat), background-color var(--cepat);
+}
+.kt-ui .kt-tombol:hover { background: #fff; }
+.kt-ui .kt-tombol:active { translate: 0 4px; box-shadow: var(--tekan); }
+.kt-ui .kt-tombol:focus-visible { box-shadow: 0 0 0 7px var(--fokus); }
+.kt-ui .kt-tombol-utama { background: var(--aksen); min-height: 52px; font-size: 20px; }
+.kt-ui .kt-tombol-utama:hover { background: #ffd44f; }
+.kt-ui .kt-tombol-awas { color: var(--awas); }
+.kt-tombol kbd { padding: 1px 7px 2px; border: 1.5px solid currentColor; border-radius: 5px; font-size: 14px; line-height: 1.3; }
+@media (pointer: coarse) { .kt-tombol kbd { display: none; } }
+
+/* Karcis: badan di kiri, potongan di kanan, dipisah garis lubang. */
+.kt-karcis { --gigi: 11px; display: grid; grid-template-columns: minmax(0, 1fr) auto; filter: drop-shadow(0 0 0 var(--tinta)) drop-shadow(0 5px 0 var(--tinta)); }
+.kt-karcis > * { padding: 22px 26px; background: var(--kertas); }
+.kt-karcis-badan { border-radius: 14px 0 0 14px; mask: radial-gradient(circle var(--gigi) at 100% 0, #0000 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle var(--gigi) at 100% 100%, #0000 98%, #000) bottom / 100% 51% no-repeat; }
+.kt-karcis-potong { position: relative; border-radius: 0 14px 14px 0; mask: radial-gradient(circle var(--gigi) at 0 0, #0000 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle var(--gigi) at 0 100%, #0000 98%, #000) bottom / 100% 51% no-repeat; }
+.kt-karcis-potong::before { content: ""; position: absolute; left: -1px; top: 18px; bottom: 18px; border-left: 2.5px dashed var(--garis); }
+
+/* Panel HUD, dengan bibir bawah lebih gelap. */
+.kt-panel { position: relative; border-radius: var(--s4); background: var(--kertas); box-shadow: var(--tepi), inset 0 -4px 0 var(--kertas-2); }
+/* Jendela kereta: bingkai gading, karet gelap, kaca dengan pantulan tegas. */
+.kt-jendela {
+  position: relative; overflow: hidden; border-radius: var(--r-sedang); color: var(--kertas); box-shadow: 0 0 0 3px var(--kertas), 0 0 0 4.5px var(--tinta);
+  background: linear-gradient(115deg, #0000 58%, #ffffff12 0 72%, #0000 0 78%, #ffffff12 0 83%, #0000 0) var(--tinta);
+}
+
+/* Pilihan pemain atau permintaan perangkat. */
+html[data-kurangi-gerak] :is(.kt-skala, .kt-menu) *, html[data-kurangi-gerak] :is(.kt-skala, .kt-menu) *::before, html[data-kurangi-gerak] :is(.kt-skala, .kt-menu) *::after { transition: none; }

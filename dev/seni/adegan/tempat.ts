@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { muatModel } from '../model.ts';
 
 /** Model Blender yang sudah ada di folder saat halaman dibuka. Yang belum ada diganti versi lama dari kode. */
-const ADA = new Set(Object.keys(import.meta.glob('../model/*.glb', { query: '?url' })).map((x) => x.replace(/^.*\/|\.glb$/g, '')));
+const ADA = new Set(Object.keys(import.meta.glob('/public/model/*.glb', { query: '?url' })).map((x) => x.replace(/^.*\/|\.glb$/g, '')));
 export const adaModel = (nama: string): boolean => ADA.has(nama);
 export const PROPERTI = ['SM_TokoBuku', 'SM_Gerbang', 'SM_GerbangPintu', 'SM_MesinMinum', 'SM_Bangku', 'SM_PapanLipat', 'SM_PotTanaman', 'SM_Peti'] as const;
 export type Properti = (typeof PROPERTI)[number];

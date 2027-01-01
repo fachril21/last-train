@@ -5,7 +5,7 @@ import { type City, DWELL, callOf, createCity, departuresAt, goesOn, isTerminus,
 import { IDLE, type Journey, SKIP_LEAD, boardable, canWait, startJourney, step, timeScale, trainAt } from '../src/tokyo/core/journey.ts';
 import { distance, findPath, slide, snapToFloor } from '../src/tokyo/core/move.ts';
 import { ARRIVALS_ONLY, buildGrid, exitPoint, heightAt, isOpen, platformAt, type Grid } from '../src/tokyo/core/plan.ts';
-import { BEST_PACE, PHONE_PACE, fareOf, findRoute, phoneRoutes, signature } from '../src/tokyo/core/router.ts';
+import { BEST_PACE, PHONE_PACE, findRoute, phoneRoutes, signature } from '../src/tokyo/core/router.ts';
 import { lossesOf } from '../src/tokyo/core/summary.ts';
 import { type Trip, createTrip } from '../src/tokyo/core/trips.ts';
 import { CONTOH_LINES, CONTOH_STATIONS } from '../src/tokyo/data/contoh.ts';
@@ -18,7 +18,7 @@ const NOON = 12 * 3600;
 const ask = (from: string, to: string, time = NOON) => ({ origins: [{ at: { station: from, time, serviceId: null }, legs: [] }], to, exit: 'barat' as const });
 const tripTo = (from: string, to: string, extra: Partial<Trip> = {}): Trip => {
   const best = findRoute(city, { ...ask(from, to), pace: BEST_PACE })!;
-  return { mode: 'perjalanan', seed: 1, from, to, exit: 'barat', start: NOON, delay: null, closure: null, target: NOON + 3600, best, deadline: null, ...extra };
+  return { mode: 'perjalanan', level: 3, seed: 1, from, to, exit: 'barat', start: NOON, delay: null, closure: null, target: NOON + 3600, best, deadline: null, ...extra };
 };
 
 /** Semua sel yang bisa dicapai dengan berjalan. */
@@ -103,7 +103,6 @@ describe('rute', () => {
     expect(r.legs[0]!.from).toBe('yoyogi');
     expect(r.legs.at(-1)!.to).toBe('aoyama');
     r.legs.slice(1).forEach((leg, i) => { expect(leg.from).toBe(r.legs[i]!.to); expect(leg.dep).toBeGreaterThan(r.legs[i]!.arr); });
-    expect(fareOf(city, r)).toBeGreaterThan(0);
   });
   test('tidak pernah menyuruh turun lalu naik jalur yang sama', () => {
     for (let seed = 1; seed <= 10; seed++) {
@@ -212,9 +211,9 @@ describe('perjalanan', () => {
 });
 
 describe('kode tantangan', () => {
-  const sample = { mode: 'harian' as const, seed: 20261225, marks: [{ time: NOON, station: 'shibuya' }, { time: NOON + 300, station: 'aoyama' }], arrive: NOON + 400 };
+  const sample = { mode: 'harian' as const, level: 3 as const, seed: 20261225, marks: [{ time: NOON, station: 'shibuya' }, { time: NOON + 300, station: 'aoyama' }], arrive: NOON + 400 };
   test('bolak-balik tanpa berubah', () => { expect(decodeChallenge(city, ` ${encodeChallenge(city, sample)} `)).toEqual(sample); });
-  test.each(['', 'KT1', 'KT1.x.1.1.1-1.1', 'KT1.p.1.1.zz-1.1', 'KT1.p.1.1.0.1', 'KT1.p.zzzzzzzzzz.1.0-0.1', `KT1.p.1.1.${'0-0_'.repeat(400)}0-0.1`, '<script>'])('menolak kode rusak: %s', (code) => {
+  test.each(['', 'KT2', 'KT2.x.3.1.1.1-1.1', 'KT2.p.3.1.1.zz-1.1', 'KT2.p.3.1.1.0.1', 'KT2.p.3.zzzzzzzzzz.1.0-0.1', `KT2.p.3.1.1.${'0-0_'.repeat(400)}0-0.1`, '<script>'])('menolak kode rusak: %s', (code) => {
     expect(decodeChallenge(city, code)).toBeNull();
   });
 });

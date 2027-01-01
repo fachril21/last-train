@@ -1,0 +1,67 @@
+/* Buku stempel: sampul kain hijau tiang peron, kertas krem, jilid benang merah. */
+.m-stempel { --kertas-cap: #f5efdf; --kain: #1d4a42; display: grid; grid-template-rows: 1fr auto; gap: 14px; padding: 12px 74px 14px; background: rgb(20 32 58 / .5); }
+.m-stempel-buku { position: relative; display: grid; grid-template-rows: auto 1fr; width: 100%; max-width: 1180px; margin: 0 auto; min-height: 0; }
+
+/* Pembatas menyembul dari balik kertas. */
+.m-stempel-pembatas { display: flex; gap: 3px; padding: 0 26px; height: 46px; align-items: end; }
+.m-stempel-tab { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 0 6px; border: 2px solid var(--tinta); border-bottom: 0; border-radius: 7px 7px 0 0; background: var(--warna); color: var(--di-warna); font: 700 15px/1 var(--huruf); cursor: pointer; transition: height var(--cepat); }
+.m-stempel-tab:hover { height: 41px; }
+.m-stempel-tab[aria-selected="true"] { height: 46px; font-size: 19px; padding-bottom: 12px; }
+
+.m-stempel-sampul { position: relative; min-height: 0; padding: 0 13px 13px; border: 2px solid var(--tinta); border-radius: 5px 5px 14px 14px; background: var(--kain) repeating-linear-gradient(45deg, rgb(255 255 255 / .05) 0 1px, transparent 1px 3px); box-shadow: 0 7px 0 var(--tinta); }
+.m-stempel-isi { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 100%; perspective: 2200px; }
+.m-stempel-hal { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 22px 26px 26px; background: var(--kertas-cap); }
+/* Tumpukan halaman di tepi luar dan bawah. */
+.m-stempel-hal:first-child { border-radius: 3px 0 0 9px; background-image: linear-gradient(to left, rgb(74 52 22 / .34), rgb(74 52 22 / .1) 3%, transparent 11%), var(--serat); box-shadow: 0 0 0 1.5px var(--tinta), 0 3px 0 #d8cdb2, 0 4.5px 0 var(--tinta), 0 7px 0 #d8cdb2, 0 8.5px 0 var(--tinta); }
+.m-stempel-hal:nth-child(2) { padding: 16px 26px 26px 22px; border-radius: 0 3px 9px 0; background-image: linear-gradient(to right, rgb(74 52 22 / .26), rgb(74 52 22 / .06) 3%, transparent 9%), var(--serat); box-shadow: 0 0 0 1.5px var(--tinta), 0 3px 0 #d8cdb2, 0 4.5px 0 var(--tinta), 0 7px 0 #d8cdb2, 0 8.5px 0 var(--tinta); }
+/* Benang jilid. */
+.m-stempel-isi::after { content: ""; position: absolute; z-index: 1; left: calc(50% - 1.5px); top: 22px; bottom: 22px; width: 3px; background: repeating-linear-gradient(#b3301f 0 26px, transparent 26px 40px); pointer-events: none; }
+.m-stempel-lembar { position: absolute; z-index: 2; left: 50%; right: 0; top: 0; bottom: 0; visibility: hidden; border: 1.5px solid var(--tinta); background: linear-gradient(to right, #dccfb0, var(--kertas-cap) 30%); transform-origin: left; pointer-events: none; }
+.m-stempel-nomor { position: absolute; bottom: 7px; left: 26px; font-size: 14px; color: #6b5a38; }
+.m-stempel-hal:nth-child(2) .m-stempel-nomor { left: auto; right: 26px; }
+
+.m-stempel header { display: grid; grid-template-columns: auto 1fr auto; column-gap: 14px; align-items: center; padding-bottom: 8px; }
+.m-stempel-huruf { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 5px; border: 2px solid var(--tinta); border-radius: 7px; background: var(--warna); color: var(--di-warna); font: 700 16px/1 var(--huruf); }
+.m-stempel header .m-stempel-huruf { grid-row: span 2; width: 62px; height: 62px; border-radius: 12px; border-width: 2.5px; font-size: 31px; }
+.m-stempel h1 { font: 700 31px/1.05 var(--huruf); align-self: end; }
+.m-stempel-pesan { grid-column: 2; align-self: start; font-size: 15px; color: var(--tinta-2); }
+.m-stempel-hitung { grid-column: 3; grid-row: 1 / 3; font-size: 18px; white-space: nowrap; }
+.m-stempel-hitung b { font: 700 62px/.9 var(--huruf); letter-spacing: -.02em; }
+
+.m-stempel ol { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(var(--kolom), var(--ukuran)); grid-auto-rows: calc(var(--ukuran) + 36px); place-content: space-evenly; }
+.m-stempel li button { display: grid; grid-template-rows: var(--ukuran) 34px; justify-items: center; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: var(--tinta); font: 600 14px/1.1 var(--huruf); cursor: pointer; }
+.m-stempel-label { text-align: center; }
+/* Cap ditekan lebih besar dari tempatnya, tumbuh ke atas supaya nama di bawahnya tetap bersih. */
+.m-stempel li .kt-cap { scale: 1.07; transform-origin: 50% 96%; }
+.m-stempel li button:hover .kt-cap { scale: 1.12; }
+.m-stempel-kosong { display: grid; place-items: center; align-self: center; height: 76%; min-height: 0; aspect-ratio: 1; border: 2px dashed #a8997a; border-radius: 50%; color: #6b5a38; font-size: clamp(14px, calc(var(--ukuran) * .15), 22px); line-height: 1.1; text-align: center; white-space: pre; }
+.m-stempel li button:hover .m-stempel-kosong { border-color: var(--tinta); color: var(--tinta); }
+
+.m-stempel-balik { position: absolute; top: 50%; left: -62px; width: 48px; min-height: 64px; padding: 0; }
+.m-stempel-maju { left: auto; right: -62px; }
+.m-stempel .kt-icon { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.m-stempel footer { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; max-width: 1180px; margin: 0 auto; color: #fff; font-size: 17px; }
+.m-stempel footer > .m-tombol { justify-self: start; }
+.m-stempel footer p b { font-size: 26px; }
+/* Catatan tempel. */
+.m-stempel-catatan { justify-self: end; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 18px 7px 12px; border: 2px solid var(--tinta); background: var(--aksen); color: var(--tinta); font: 500 15px/1.15 var(--huruf); text-align: left; cursor: pointer; rotate: -1.5deg; box-shadow: 0 4px 0 var(--tinta); }
+.m-stempel-catatan b { display: block; font-size: 18px; }
+.m-stempel-catatan .m-stempel-huruf { display: grid; }
+.m-stempel-catatan:hover { background: #ffd44f; }
+
+/* Kartu = lembar lepas dari buku: lubang jilid di kiri, garis cetak di dalam. */
+.m-stempel-kartu { width: min(900px, 94%); margin: auto; padding: 44px 48px 44px 84px; border: 2px solid var(--tinta); border-radius: 4px 10px 10px 4px; background: radial-gradient(circle at 30px 50%, var(--tinta) 8px, transparent 8.8px) 0 6px / 60px 62px repeat-y, linear-gradient(#b3301f, #b3301f) 58px 0 / 2px 100% no-repeat, var(--serat), #f5efdf; color: var(--tinta); box-shadow: 5px 5px 0 -1px #d8cdb2, 5px 5px 0 1px var(--tinta), 0 12px 0 1px var(--tinta); }
+.m-stempel-kartu[open] { display: grid; grid-template-columns: 340px 1fr; gap: 40px; align-items: center; }
+.m-stempel-kartu::backdrop { background: rgb(20 32 58 / .62); }
+.m-stempel-besar { width: 340px; height: 340px; }
+.m-stempel-besar .m-stempel-kosong { height: 280px; margin: 30px; font-size: 46px; }
+.m-stempel-kanji { font-size: 28px; line-height: 1.1; }
+.m-stempel-ket h2 { font: 700 44px/1.02 var(--huruf); overflow-wrap: anywhere; }
+.m-stempel-ket h2::after { content: ""; display: block; height: 10px; }
+.m-stempel-ket > p:not([lang]), .m-stempel-cara { font-size: 19px; line-height: 1.35; }
+.m-stempel-cara { margin-top: 14px; padding-left: 12px; border-left: 4px solid var(--aksen); }
+.m-stempel-lewat { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 18px 0 24px; }
+.m-stempel-lewat button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 3px 10px 3px 4px; border: 0; background: none; color: var(--tinta); font: 600 16px/1 var(--huruf); cursor: pointer; }
+.m-stempel-lewat button:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 1100px) { .m-stempel { padding-inline: 62px; } .m-stempel-balik { left: -54px; width: 42px; } .m-stempel-maju { left: auto; right: -54px; } .m-stempel h1 { font-size: 26px; } .m-stempel-hitung b { font-size: 48px; } }
+.m-stempel footer small { display: block; font-size: 14px; text-align: center; opacity: .85; }
