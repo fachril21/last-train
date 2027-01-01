@@ -132,6 +132,8 @@ test('di kereta: jeda menahan perjalanan, dan pintu transisi lompat stasiun sele
   expect((await read(page)).paused).toBe(false);
   await expect(hop).toBeHidden({ timeout: 5000 });
   await expectFrozen(page);
+  await page.evaluate(() => (window as any).suara.resume()); // lanjut yang telat selesai tidak boleh menghidupkan suara lagi
+  await expectFrozen(page);
   expect(errors).toEqual([]);
 });
 

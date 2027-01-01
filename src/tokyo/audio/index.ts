@@ -39,6 +39,7 @@ export function createAudio(): GameAudio {
     if (ctx || typeof AudioContext === 'undefined') return;
     try {
       ctx = new AudioContext({ latencyHint: 'interactive' });
+      ctx.onstatechange = () => { if (paused && ctx?.state === 'running') ctx.suspend().catch(() => undefined); }; // resume yang telat selesai saat sudah dijeda
       engine = createEngine(ctx, SEED);
       mix(0);
       ambience = new Ambience(engine);
